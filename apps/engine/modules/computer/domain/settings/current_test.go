@@ -5,10 +5,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func TestNothingIsStaleInACurrentDocument(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	if unbound(d) != d || agent(d) != d || source(d) != d || Floored(d, 0) != d || Floored(d.With("nativeHosts.codex.taskSource", nil).With("nativeHosts.taskRoute", nil), 2).Count("nativeHosts.generation") != 2 {
 		t.Fatal("a current record was withdrawn")
 	}
@@ -23,7 +24,7 @@ func TestNothingIsStaleInACurrentDocument(t *testing.T) {
 }
 
 func TestUnboundWithdrawsAVerificationByPathnameAlone(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
 	next := unbound(d.With("computer.workspaces", []any{folder.Without("rootIdentity")}))
 	if next.Get("setup.computer.verified") != nil || next.Text("setup.computer.reachable") != "unknown" ||
@@ -36,7 +37,7 @@ func TestUnboundWithdrawsAVerificationByPathnameAlone(t *testing.T) {
 }
 
 func TestUnboundReadsOnlyTheBinding(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	if odd := d.With("computer.name", false); unbound(odd) != odd {
 		t.Fatal("an unrelated unreadable field withdrew a bound verification")
 	}
@@ -50,7 +51,7 @@ func TestUnboundReadsOnlyTheBinding(t *testing.T) {
 }
 
 func TestUnboundChangesOnlyTheVerificationFields(t *testing.T) {
-	d := rich(t).With("tasks", object(t, `{"other":[null,false]}`)).
+	d := documentfixture.Rich(t).With("tasks", object(t, `{"other":[null,false]}`)).
 		With("setup.computer.outcomeUnknown", true)
 	w, _ := d.List("computer.workspaces")[0].(*document.Object)
 	legacy := w.Without("rootIdentity").Without("accessCheck").Without("gitHistoryApproved")
@@ -67,7 +68,7 @@ func TestUnboundChangesOnlyTheVerificationFields(t *testing.T) {
 }
 
 func TestSourceThatOutlivedItsHostDropsItsRoute(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	for name, moved := range map[string]*document.Object{
 		"another build":   d.With("nativeHosts.codex.taskSource.localVerification.buildId", "x"),
 		"another version": d.With("nativeHosts.codex.version", "0.154.0"),
@@ -85,7 +86,7 @@ func TestSourceThatOutlivedItsHostDropsItsRoute(t *testing.T) {
 }
 
 func TestAnAgentProofFollowsItsEvidence(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	for name, row := range map[string]struct {
 		document *document.Object
 		needs    string
@@ -103,7 +104,7 @@ func TestAnAgentProofFollowsItsEvidence(t *testing.T) {
 }
 
 func TestAGenerationTheOwnerDidNotChooseCarriesTheRuntime(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	marked := d.With("computer.generation", uint64(5)).With("setup.computer.outcomeUnknown", true)
 	next, err := carried(d, marked, false)
 	if err != nil || next.Count("connectors.secureMcp.runtime.computerGeneration") != 5 {
@@ -129,7 +130,7 @@ func TestAGenerationTheOwnerDidNotChooseCarriesTheRuntime(t *testing.T) {
 }
 
 func TestStatingNoHistoryIsAChangeOfThePublishedApproval(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
 	unstated := d.With("computer.workspaces", []any{folder.Without("gitHistoryApproved")})
 	stated := d.With("computer.workspaces", []any{folder.With("gitHistoryApproved", false)})
@@ -152,7 +153,7 @@ func TestStatingNoHistoryIsAChangeOfThePublishedApproval(t *testing.T) {
 }
 
 func TestAMarkThatChangesTheApprovalMovesTheGeneration(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	marked, err := Marked(d, d.With("setup.computer.outcomeUnknown", true))
 	if err != nil || marked.Count("computer.generation") != 5 {
 		t.Fatal(err, marked.Count("computer.generation"))
@@ -168,7 +169,7 @@ func TestAMarkThatChangesTheApprovalMovesTheGeneration(t *testing.T) {
 }
 
 func TestMarkedMovesOnlyCurrentCheckGenerations(t *testing.T) {
-	d := rich(t).With("tasks", object(t, `{"other":[null,false]}`))
+	d := documentfixture.Rich(t).With("tasks", object(t, `{"other":[null,false]}`))
 	w, _ := d.List("computer.workspaces")[0].(*document.Object)
 	current := w.With("accessCheck.checkId", "00000000-0000-4000-8000-000000000004").With("accessCheck.writableByOthers", true)
 	stale := w.With("accessCheck.computerGeneration", uint64(3))
@@ -196,7 +197,7 @@ func TestMarkedMovesOnlyCurrentCheckGenerations(t *testing.T) {
 // A publication gives Task beside the approval the route, and the verification
 // and the read the route stands on.
 func TestCoversCountsWhatTaskIsGiven(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	bare := d.With("nativeHosts.taskRoute", nil)
 	// Without commands no verification is Shell's evidence: the approval of
 	// these stays the same.

@@ -6,12 +6,12 @@ import (
 
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	probepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 )
 
 // Check has the picked file checked.
-func (c Client) Check(ctx context.Context, pick settings.CodexPick) (*peerport.CheckResult, error) {
+func (c Client) Check(ctx context.Context, pick proof.CodexPick) (*peerport.CheckResult, error) {
 	asked := probepeer.Request{ExecutablePath: pick.Path}
 	if pick.Expected != nil {
 		asked.Expected = &probepeer.Expected{
@@ -25,9 +25,9 @@ func (c Client) Check(ctx context.Context, pick settings.CodexPick) (*peerport.C
 		_ = errors.As(err, &said)
 		return nil, failure(said)
 	}
-	var refused *settings.SchemaRefusal
+	var refused *proof.SchemaRefusal
 	if said := result.Refused; said != nil {
-		refused = &settings.SchemaRefusal{
+		refused = &proof.SchemaRefusal{
 			Proof: said.Proof,
 			Code:  said.Code,
 		}
@@ -40,18 +40,18 @@ func (c Client) Check(ctx context.Context, pick settings.CodexPick) (*peerport.C
 		return &peerport.CheckResult{Refused: refused}, failure(result.Failed)
 	}
 	return &peerport.CheckResult{
-		Found: settings.Checked{
-			Codex: settings.Codex{
+		Found: proof.Checked{
+			Codex: proof.Codex{
 				ExecutablePath:   found.ExecutablePath,
 				ExecutableSHA256: found.ExecutableSHA256,
 			},
 			Version:      found.Version,
 			Protocol:     found.Protocol,
 			SchemaSHA256: found.SchemaSHA256,
-			Capabilities: settings.Capabilities(found.Capabilities),
-			Handoff:      settings.Proof(found.Handoff),
-			Followup:     settings.Proof(found.Followup),
-			Controls: settings.Controls{
+			Capabilities: proof.Capabilities(found.Capabilities),
+			Handoff:      proof.Proof(found.Handoff),
+			Followup:     proof.Proof(found.Followup),
+			Controls: proof.Controls{
 				ExecutableSHA256: found.ExecutableSHA256,
 				Message:          control(found.Message),
 				Interrupt:        control(found.Interrupt),
@@ -79,11 +79,11 @@ func failure(said *probepeer.Failure) error {
 	return &domain.CodexFailure{Code: domain.CodexFailed}
 }
 
-func control(in *probepeer.Control) *settings.Control {
+func control(in *probepeer.Control) *proof.Control {
 	if in == nil {
 		return nil
 	}
-	return &settings.Control{
+	return &proof.Control{
 		Kind:             in.Kind,
 		Protocol:         in.Protocol,
 		BaseSchemaSHA256: in.BaseSchemaSHA256,

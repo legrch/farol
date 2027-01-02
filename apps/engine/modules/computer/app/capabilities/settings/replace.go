@@ -151,7 +151,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 			return nil, domain.ErrSettingsWriteUnknown
 		}
 		if beginning && lease != nil {
-			s.hold(candidate.Text("computer.pendingEdit.operationId"), lease)
+			s.leases.keep(candidate.Text("computer.pendingEdit.operationId"), lease)
 			kept = true
 		}
 		if candidate.At("computer.pendingEdit") == nil && original.At("computer.pendingEdit") != nil {

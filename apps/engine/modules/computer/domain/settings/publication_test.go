@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func setting(path string, value any) Change {
@@ -16,7 +16,7 @@ func setting(path string, value any) Change {
 }
 
 func TestPublicationRevisesOnlyWhatAnInvalidationMoved(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	same, err := Publication(d, setting("general.openAtLaunch", "home"), Write{})
 	if err != nil || same.Count("revision") != 10 {
 		t.Fatal(err, same.Count("revision"))
@@ -36,7 +36,7 @@ func TestPublicationRevisesOnlyWhatAnInvalidationMoved(t *testing.T) {
 }
 
 func TestPublicationKeepsAWithdrawnTaskSourceUnlessTheHostWasChecked(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	held, err := Publication(d, setting("general.openAtLaunch", "home"), Write{Floor: 3})
 	if err != nil || held.Get("nativeHosts.codex.taskSource") != nil || held.Count("nativeHosts.generation") != 3 {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestPublicationKeepsAWithdrawnTaskSourceUnlessTheHostWasChecked(t *testing.
 }
 
 func TestPublicationRefusesWhatWouldLoseAnUnknownOutcome(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	// An unknown runtime has no live proofs beside it.
 	unknown := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true).
 		With("connectors.secureMcp.challenge", nil).With("connectors.secureMcp.attachment", nil)
@@ -81,7 +81,7 @@ func TestPublicationRefusesWhatWouldLoseAnUnknownOutcome(t *testing.T) {
 // A new file mark moves the generation; the runtime is carried before the stale
 // records are withdrawn, so an unknown outcome stays where it was.
 func TestPublicationCarriesBeforeItWithdraws(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	unknown := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true)
 	for _, before := range []*document.Object{d, unknown} {
 		next, err := Publication(before, func(d *document.Object) (*document.Object, error) {
@@ -95,7 +95,7 @@ func TestPublicationCarriesBeforeItWithdraws(t *testing.T) {
 }
 
 func TestUncertain(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	unknown := d.With("setup.connect.outcomeUnknown", true)
 	if Uncertain(d) || !Uncertain(unknown) ||
 		!Uncertain(d.With("connectors.secureMcp.runtime.state", "outcome_unknown")) {
@@ -106,7 +106,7 @@ func TestUncertain(t *testing.T) {
 // The settling proof admits one write: the stop of an unknown runtime with its
 // flag.
 func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	unknown := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true)
 	stopped := func(flag bool, more ...func(*document.Object) *document.Object) Change {
 		return func(d *document.Object) (*document.Object, error) {
@@ -146,7 +146,7 @@ func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
 // Taking access away is not held by an outcome nobody knows: the same uncertain
 // record moves to the new generation. Giving access stays refused over it.
 func TestPublicationKeepsAnUnknownOutcomeWhereAccessIsTakenAway(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	runtime := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true)
 	// A lost answer of a connector write over a connector that reads ready.
 	sent := d.With("setup.connect.outcomeUnknown", true)
@@ -155,8 +155,8 @@ func TestPublicationKeepsAnUnknownOutcomeWhereAccessIsTakenAway(t *testing.T) {
 		"a connector write":  sent,
 	} {
 		for reduction, rule := range map[string]func(State) (Delta, error){
-			"a removal":   func(s State) (Delta, error) { return Remove(s, docFolder) },
-			"read only":   func(s State) (Delta, error) { return SetAccess(s, docFolder, authority.ReadAccess) },
+			"a removal":   func(s State) (Delta, error) { return Remove(s, documentfixture.Folder) },
+			"read only":   func(s State) (Delta, error) { return SetAccess(s, documentfixture.Folder, authority.ReadAccess) },
 			"no commands": func(s State) (Delta, error) { return SetCommands(s, authority.NoCommands) },
 		} {
 			got, err := Publication(before, Ruled(rule), Write{})
@@ -187,8 +187,8 @@ func TestPublicationKeepsAnUnknownOutcomeWhereAccessIsTakenAway(t *testing.T) {
 // Access taken away while no stop is confirmed leaves a connector that read as
 // ready on record, as of unknown outcome, until a confirmed Stop settles it.
 func TestPublicationKeepsAConnectorNothingStopped(t *testing.T) {
-	ready := rich(t)
-	remove := Ruled(func(s State) (Delta, error) { return Remove(s, docFolder) })
+	ready := documentfixture.Rich(t)
+	remove := Ruled(func(s State) (Delta, error) { return Remove(s, documentfixture.Folder) })
 	for name, before := range map[string]*document.Object{
 		"ready": ready,
 	} {

@@ -15,29 +15,29 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 const unavailable = "CODEX_HOST_HANDOFF_UNAVAILABLE"
 
 // handing is found with a proven handoff and message.
-func handing(path, digest string) settings.Checked {
+func handing(path, digest string) proof.Checked {
 	checked := found(path, digest)
-	checked.Handoff = settings.Proof{
+	checked.Handoff = proof.Proof{
 		BaseSchemaSHA256: checked.SchemaSHA256,
 		SchemaSHA256:     strings.Repeat("e", 64),
 	}
-	checked.Followup = settings.Proof{Code: "CODEX_HOST_FOLLOWUP_UNAVAILABLE"}
+	checked.Followup = proof.Proof{Code: "CODEX_HOST_FOLLOWUP_UNAVAILABLE"}
 	checked.Controls = *measuredOf(digest, true)
 	return checked
 }
 
 // lacking is found without a handoff.
-func lacking(path, digest string) settings.Checked {
+func lacking(path, digest string) proof.Checked {
 	checked := found(path, digest)
-	checked.Handoff, checked.Followup = settings.Proof{Code: unavailable}, settings.Proof{Code: unavailable}
+	checked.Handoff, checked.Followup = proof.Proof{Code: unavailable}, proof.Proof{Code: unavailable}
 	return checked
 }
 
@@ -71,7 +71,7 @@ func choosing(t *testing.T, saved *document.Object) (*Capability, *world, *progr
 
 func pick(t *testing.T, s *Capability, path string) capabilityport.CodexChecked {
 	t.Helper()
-	checked, err := s.Check(t.Context(), settings.CodexChoice{Path: path})
+	checked, err := s.Check(t.Context(), proof.CodexChoice{Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,11 +117,11 @@ func TestAPickedCodexIsSavedWithWhatItProves(t *testing.T) {
 	if pick(t, s, "/y/codex"); len(at.asked) != 0 {
 		t.Fatal("looked", at.asked)
 	}
-	expected := &settings.Codex{
+	expected := &proof.Codex{
 		ExecutablePath:   "/x/codex",
 		ExecutableSHA256: chosenDigest,
 	}
-	if _, err := s.Check(t.Context(), settings.CodexChoice{
+	if _, err := s.Check(t.Context(), proof.CodexChoice{
 		Path:     "/x/codex",
 		Expected: expected,
 	}); err != nil || p.asked.Expected != expected {
@@ -156,11 +156,11 @@ type hung struct {
 	end chan struct{}
 }
 
-func (h hung) Check(context.Context, settings.CodexPick) (*peerport.CheckResult, error) {
+func (h hung) Check(context.Context, proof.CodexPick) (*peerport.CheckResult, error) {
 	<-h.end
 	return &peerport.CheckResult{
 		Found:   handing("/x/codex", chosenDigest),
-		Refused: &settings.SchemaRefusal{Proof: "message"},
+		Refused: &proof.SchemaRefusal{Proof: "message"},
 	}, nil
 }
 
@@ -191,7 +191,7 @@ func TestACheckEndsWithItsCaller(t *testing.T) {
 		ctx, leave := context.WithCancel(t.Context())
 		over := make(chan error)
 		go func() {
-			checked, err := s.Check(ctx, settings.CodexChoice{Path: "/x/codex"})
+			checked, err := s.Check(ctx, proof.CodexChoice{Path: "/x/codex"})
 			if checked.Apply != nil || checked.Report != nil {
 				err = errPort
 			}
@@ -302,7 +302,7 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 		"forgotten":            {nil, ""},
 	} {
 		original := chosenCodex(t)
-		before := settings.SavedCodexOf(original)
+		before := proof.SavedCodexOf(original)
 		s, w, p, _ := choosing(t, original)
 		verifiedAt, err := time.Parse(time.RFC3339Nano, before.VerifiedAt)
 		if err != nil {
@@ -320,7 +320,7 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 			p.answer, p.fails = handing(row.path, chosenDigest), nil
 			next := saves(t, pick(t, s, row.path))
 			if row.path == before.Path {
-				after := settings.SavedCodexOf(next)
+				after := proof.SavedCodexOf(next)
 				if after.Path != before.Path || after.VerifiedAt != before.VerifiedAt || after.Generation <= before.Generation {
 					t.Fatalf("expected only generation to advance: %+v to %+v", before, after)
 				}
@@ -495,7 +495,7 @@ func TestAContradictionIsAFailedCheck(t *testing.T) {
 // One check writes at most one row, of the proof that refused first, whether
 // something was found or not.
 func TestARefusedProofIsReportedWithItsTime(t *testing.T) {
-	refused := settings.SchemaRefusal{
+	refused := proof.SchemaRefusal{
 		Proof: "message",
 		Code:  "LACKING",
 	}
@@ -528,7 +528,7 @@ func TestARefusedProofIsReportedWithItsTime(t *testing.T) {
 // The measurement of a check counts only with its written record.
 func TestTheControlsOfAPickCountOnlyWithItsRecord(t *testing.T) {
 	s, w, p, _ := choosing(t, verified(t))
-	before := &settings.Controls{ExecutableSHA256: otherDigest}
+	before := &proof.Controls{ExecutableSHA256: otherDigest}
 	s.measured.held = before
 	p.answer = handing("/x/codex", chosenDigest)
 	w.save = errPort

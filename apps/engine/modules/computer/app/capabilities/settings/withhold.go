@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -38,6 +39,6 @@ func (s *Capability) Withhold(ctx context.Context, changes []settings.Change, un
 // what is to be held. The mark says so too where the owner's own change is not
 // known. The caller holds the turn.
 func (s *Capability) withhold(marked bool) {
-	s.asked = s.asked.With(settings.Reduction{}, marked)
+	s.asked = s.asked.With(reduction.Reduction{}, marked)
 	s.holdBack()
 }

@@ -25,7 +25,7 @@ func unbound(d *document.Object) *document.Object {
 	// bytes, and an unrelated unreadable field cannot withdraw a verification.
 	id := d.Text("setup.computer.verified.workspaceId")
 	state := State{Step: snapshot.Readiness{Verified: &snapshot.Verification{WorkspaceID: &id}}}
-	if folder, _ := folderAt(d.List("computer.workspaces"), id); folder != nil {
+	if folder, _ := FolderAt(d.List("computer.workspaces"), id); folder != nil {
 		w := snapshot.Workspace{
 			WorkspaceID: id,
 			Label:       folder.Text("label"),
@@ -61,11 +61,11 @@ func marks(before, after *document.Object) bool {
 	return !before.Flag("setup.computer.outcomeUnknown") && after.Flag("setup.computer.outcomeUnknown")
 }
 
-// narrows reports a write that only takes access away: a folder, the right to
+// Narrows reports a write that only takes access away: a folder, the right to
 // write in one, its Git history, or the commands, with what each took with it.
-func narrows(before, after *document.Object) bool {
+func Narrows(before, after *document.Object) bool {
 	commands := after.Text("computer.commands")
-	if commands != before.Text("computer.commands") && !fewerCommands(before, after) ||
+	if commands != before.Text("computer.commands") && !FewerCommands(before, after) ||
 		after.Get("computer.filePolicy") != before.Get("computer.filePolicy") {
 		return false
 	}
@@ -73,7 +73,7 @@ func narrows(before, after *document.Object) bool {
 	taken := commands != before.Text("computer.commands") || len(kept) < len(before.List("computer.workspaces"))
 	for _, member := range kept {
 		workspace, _ := member.(*document.Object)
-		held, _ := folderAt(before.List("computer.workspaces"), workspace.Text("workspaceId"))
+		held, _ := FolderAt(before.List("computer.workspaces"), workspace.Text("workspaceId"))
 		if held == nil || workspace.Text("root") != held.Text("root") ||
 			workspace.Flag("gitHistoryApproved") && !held.Flag("gitHistoryApproved") ||
 			!document.Same(workspace.Get("excludedPaths"), held.Get("excludedPaths")) {
@@ -106,7 +106,7 @@ func carried(before, after *document.Object, unstopped bool) (*document.Object, 
 	drained := runtime.Text("state") == "unreachable" && connect.Text("unavailable") == "CONNECTOR_UPDATE_DRAINED"
 	previous := before.Count("computer.generation")
 	generation := after.Count("computer.generation")
-	taken := (unstopped || Uncertain(before)) && narrows(before, after)
+	taken := (unstopped || Uncertain(before)) && Narrows(before, after)
 	if !taken && (!marks(before, after) && !drained || string(choices(before)) != string(choices(after))) ||
 		generation == previous || runtime == nil || runtime.Count("computerGeneration") != previous {
 		return after, nil
@@ -158,7 +158,7 @@ func agent(d *document.Object) *document.Object {
 	if verification == nil {
 		return d
 	}
-	workspace, _ := folderAt(d.List("computer.workspaces"), verification.Text("workspaceId"))
+	workspace, _ := FolderAt(d.List("computer.workspaces"), verification.Text("workspaceId"))
 	verified := d.At("setup.computer.verified")
 	live := host.At("liveVerification")
 	generation := verification.Count("computerGeneration")
@@ -265,8 +265,8 @@ func SameApproval(a, b *document.Object) (bool, error) {
 		return false, err
 	}
 	for _, workspace := range before.Workspaces {
-		x, _ := folderAt(a.List("computer.workspaces"), workspace.WorkspaceID)
-		y, _ := folderAt(b.List("computer.workspaces"), workspace.WorkspaceID)
+		x, _ := FolderAt(a.List("computer.workspaces"), workspace.WorkspaceID)
+		y, _ := FolderAt(b.List("computer.workspaces"), workspace.WorkspaceID)
 		_, stated := x.Member("gitHistoryApproved")
 		if _, also := y.Member("gitHistoryApproved"); stated != also {
 			return false, nil

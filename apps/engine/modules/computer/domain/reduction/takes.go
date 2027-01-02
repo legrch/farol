@@ -1,9 +1,10 @@
-package settings
+package reduction
 
 import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // OnlyTakes reports a candidate that only takes access away. The computer's name
@@ -17,22 +18,10 @@ func OnlyTakes(before, candidate *document.Object) bool {
 	if candidate.Text("computer.name") != before.Text("computer.name") || !sameChoice(before, candidate) {
 		return false
 	}
-	if narrows(before, candidate) {
+	if settings.Narrows(before, candidate) {
 		return true
 	}
-	return Covers(before, candidate) && TakesAway(before, candidate)
-}
-
-// TakesAway reports a candidate that takes something away, whatever else it
-// gives: of the approval, of the commands the owner chose, or the chosen Codex.
-// The same document takes nothing, also where its exclusions are more than one
-// narrowing holds, so that no comparison of approvals says so.
-func TakesAway(before, candidate *document.Object) bool {
-	if document.Same(before, candidate) {
-		return false
-	}
-	forgets := before.At("nativeHosts.codex") != nil && candidate.At("nativeHosts.codex") == nil
-	return forgets || fewerCommands(before, candidate) || !Covers(candidate, before)
+	return settings.Covers(before, candidate) && settings.TakesAway(before, candidate)
 }
 
 // sameChoice reports that after chooses no other Codex than before: each member
@@ -51,14 +40,14 @@ func sameChoice(before, after *document.Object) bool {
 // what he chose. A check that no longer stands for the changed document is none
 // of that: it is lost with a rename too.
 func TakenByChoice(before, candidate *document.Object) bool {
-	if !TakesAway(before, candidate) {
+	if !settings.TakesAway(before, candidate) {
 		return false
 	}
 	left := Reduction{
 		Before:  before,
 		Lowered: candidate,
 	}.left(before)
-	return left == nil || TakesAway(before, left)
+	return left == nil || settings.TakesAway(before, left)
 }
 
 // left is what the reduction leaves of saved, nil where that cannot be said.
@@ -76,7 +65,7 @@ func (r Reduction) left(saved *document.Object) *document.Object {
 // Takes reports that the reduction still takes something away from saved.
 func (r Reduction) Takes(saved *document.Object) bool {
 	left := r.left(saved)
-	return left == nil || TakesAway(saved, left)
+	return left == nil || settings.TakesAway(saved, left)
 }
 
 // Same reports two reductions that take the same away, from what either was
@@ -90,6 +79,6 @@ func (r Reduction) Same(other Reduction) bool {
 	}
 	return !slices.ContainsFunc([]*document.Object{r.Before, other.Before}, func(base *document.Object) bool {
 		one, two := r.left(base), other.left(base)
-		return one == nil || two == nil || TakesAway(one, two) || TakesAway(two, one)
+		return one == nil || two == nil || settings.TakesAway(one, two) || settings.TakesAway(two, one)
 	})
 }

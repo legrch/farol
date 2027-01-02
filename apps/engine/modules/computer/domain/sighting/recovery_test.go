@@ -1,10 +1,11 @@
-package settings
+package sighting
 
 import (
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func TestRecoveredPage(t *testing.T) {
@@ -42,7 +43,7 @@ func TestTheResultTimeSurvivesRedeliveryAndNewerObservations(t *testing.T) {
 		t.Fatal("unbound proof")
 	}
 	change := RecoverObservation("completed", "", "persist:farol-dev-chatgpt", build, at)
-	next := made(t, change, d)
+	next := documentfixture.Made(t, change, d)
 	if next.Text("setup.chatgpt.verified.runtimeGeneration") != "persist:farol-dev-chatgpt:"+build || next.Text("setup.chatgpt.verified.protocol") != "chatgpt-page-task-recovery/1" || next.Text("setup.chatgpt.verified.verifiedAt") != at {
 		t.Fatal("lost proof")
 	}
@@ -50,14 +51,14 @@ func TestTheResultTimeSurvivesRedeliveryAndNewerObservations(t *testing.T) {
 	if repeated, err := RecoverObservation("outcome_unknown", "", "", "", at)(old); err != nil || repeated != old {
 		t.Fatal("older file lost a verification on a tie", err)
 	}
-	if later := made(t, RecoverObservation("not_authenticated", "", "", "", "2026-01-02T03:04:07.000Z"), next); later.At("setup.chatgpt.verified") != nil {
+	if later := documentfixture.Made(t, RecoverObservation("not_authenticated", "", "", "", "2026-01-02T03:04:07.000Z"), next); later.At("setup.chatgpt.verified") != nil {
 		t.Fatal("the later result was not saved")
 	}
 	if repeated, err := change(next); err != nil || repeated != next {
 		t.Fatal("duplicate change", err)
 	}
 	for _, state := range []string{"signed_out", "outcome_unknown", "unsupported", "unreachable"} {
-		live := made(t, Observe(Sighting{State: state}, "2026-01-02T03:04:06.000Z", false), next)
+		live := documentfixture.Made(t, Observe(Sighting{State: state}, "2026-01-02T03:04:06.000Z", false), next)
 		if older, err := change(live); err != nil || older != live {
 			t.Fatal("replaced", state, err)
 		}

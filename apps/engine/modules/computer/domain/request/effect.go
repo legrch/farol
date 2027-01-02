@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 // Effect pairs the original desktop command with the one change it requests.
@@ -18,7 +18,7 @@ type Effect struct {
 	Change  *authority.Change
 	Add     *authority.Addition
 	Verify  *authority.Verification
-	Codex   *settings.CodexChoice
+	Codex   *proof.CodexChoice
 }
 
 // Validate checks the same evidence at admission and after engine loss.
@@ -119,7 +119,7 @@ func agrees(command *document.Object, asked *authority.Change) bool {
 	return true
 }
 
-func chosen(command *document.Object, kind admission.Command, choice *settings.CodexChoice) bool {
+func chosen(command *document.Object, kind admission.Command, choice *proof.CodexChoice) bool {
 	named, offered := choice.Path != "", choice.Expected != nil
 	_, supplied := command.Member("path")
 	switch kind {

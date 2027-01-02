@@ -1,4 +1,4 @@
-package settings
+package sighting
 
 import (
 	"errors"
@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func TestObserve(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	seen := Sighting{
 		State:             "authenticated",
 		Profile:           "p",
@@ -19,27 +19,27 @@ func TestObserve(t *testing.T) {
 		BuildID:           strings.Repeat("c", 64),
 		Protocol:          "v",
 	}
-	next := made(t, Observe(seen, docTime, false), d)
+	next := documentfixture.Made(t, Observe(seen, documentfixture.Time, false), d)
 	if !next.Flag("setup.chatgpt.configured") || next.Count("setup.chatgpt.verified.configRevision") != 1 || next.Count("revision") != 11 {
 		t.Fatal("authenticated")
 	}
 	unknown := d.With("setup.chatgpt.outcomeUnknown", true)
-	if !made(t, Observe(Sighting{State: "signed_out"}, docTime, true), unknown).Flag("setup.chatgpt.outcomeUnknown") {
+	if !documentfixture.Made(t, Observe(Sighting{State: "signed_out"}, documentfixture.Time, true), unknown).Flag("setup.chatgpt.outcomeUnknown") {
 		t.Fatal("a returning window settled an unknown outcome")
 	}
-	if made(t, Observe(Sighting{State: "signed_out"}, docTime, false), unknown).Flag("setup.chatgpt.outcomeUnknown") {
+	if documentfixture.Made(t, Observe(Sighting{State: "signed_out"}, documentfixture.Time, false), unknown).Flag("setup.chatgpt.outcomeUnknown") {
 		t.Fatal("an explicit check keeps nothing")
 	}
 	for _, state := range []string{"unreachable", "unsupported", "outcome_unknown"} {
-		made(t, Observe(Sighting{State: state}, docTime, false), d)
+		documentfixture.Made(t, Observe(Sighting{State: state}, documentfixture.Time, false), d)
 	}
-	if _, err := Observe(Sighting{State: "other"}, docTime, false)(d); !errors.Is(err, domain.ErrSettingsInput) {
+	if _, err := Observe(Sighting{State: "other"}, documentfixture.Time, false)(d); !errors.Is(err, domain.ErrSettingsInput) {
 		t.Fatal(err)
 	}
 }
 
 func TestAStatedObservationIsRead(t *testing.T) {
-	seen, err := SightingOf(document.New(document.Pair{
+	seen, err := Of(document.New(document.Pair{
 		Key:   "state",
 		Value: "authenticated",
 	}, document.Pair{
@@ -65,7 +65,7 @@ func TestAStatedObservationIsRead(t *testing.T) {
 	}) {
 		t.Fatal(seen, err)
 	}
-	if _, err := SightingOf(nil); err == nil {
+	if _, err := Of(nil); err == nil {
 		t.Fatal("something was seen in nothing")
 	}
 }

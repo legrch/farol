@@ -1,9 +1,10 @@
-package settings
+package reduction
 
 import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // reduction is a change that was to take something away and is not known as
@@ -138,10 +139,10 @@ func (h Holds) Stays(saved *document.Object) *AccessStays {
 
 // Lowers is what the owner's change is to take away from before, over a writer at
 // this floor, nil where that is nothing of what he chose.
-func Lowers(before *document.Object, change Change, floor uint64) *Reduction {
+func Lowers(before *document.Object, change settings.Change, floor uint64) *Reduction {
 	// Whether the connector stops is not known yet, and is no part of what the
 	// change takes away.
-	candidate, err := Publication(before, change, Write{
+	candidate, err := settings.Publication(before, change, settings.Write{
 		Floor:     floor,
 		Unstopped: true,
 	})

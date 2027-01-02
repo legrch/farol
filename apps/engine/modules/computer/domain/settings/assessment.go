@@ -53,7 +53,7 @@ func Describe(d *document.Object, buildID string, retained *connector.KeyRecover
 	knownAccount := chat.At("verified") != nil && !chat.Flag("outcomeUnknown")
 	out.TaskReady = knownAccount && chat.Flag("configured") && chat.Text("reachable") == "reachable"
 	folders := d.List("computer.workspaces")
-	pending, _ := folderAt(folders, d.Text("computer.pendingEdit.workspaceId"))
+	pending, _ := FolderAt(folders, d.Text("computer.pendingEdit.workspaceId"))
 	base := pending != nil || d.Flag("setup.hosts.outcomeUnknown") || d.Flag("setup.verify.outcomeUnknown")
 	fileUnknown := d.Flag("setup.computer.outcomeUnknown")
 	out.Holds = SavedHolds{
@@ -116,7 +116,7 @@ func publicRecovery(held connector.Settings, retained *connector.KeyRecovery) *c
 
 func currentVerification(d *document.Object, buildID string) bool {
 	verified := d.At("setup.computer.verified")
-	selected, _ := folderAt(d.List("computer.workspaces"), verified.Text("workspaceId"))
+	selected, _ := FolderAt(d.List("computer.workspaces"), verified.Text("workspaceId"))
 	return selected != nil && !d.Flag("setup.computer.outcomeUnknown") && verified.Text("buildId") == buildID &&
 		verified.Count("configRevision") == d.Count("computer.generation")
 }

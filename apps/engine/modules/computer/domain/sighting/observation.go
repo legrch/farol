@@ -1,8 +1,9 @@
-package settings
+package sighting
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Sighting is what the isolated ChatGPT window showed: authenticated,
@@ -16,14 +17,14 @@ type Sighting struct {
 	Protocol          string
 }
 
-// SightingOf reads one observation as the desktop states it.
-func SightingOf(stated *document.Object) (Sighting, error) {
-	return as[Sighting](stated)
+// Of reads one observation as the desktop states it.
+func Of(stated *document.Object) (Sighting, error) {
+	return settings.As[Sighting](stated)
 }
 
 // Observe saves an observation. preserve keeps the step's unknown flag: a
 // sign-in window returning cannot settle an unrelated task or write.
-func Observe(observed Sighting, now string, preserve bool) Change {
+func Observe(observed Sighting, now string, preserve bool) settings.Change {
 	return func(d *document.Object) (*document.Object, error) {
 		unknown := preserve && d.Flag("setup.chatgpt.outcomeUnknown")
 		var configured bool
@@ -32,7 +33,7 @@ func Observe(observed Sighting, now string, preserve bool) Change {
 		switch observed.State {
 		case "authenticated":
 			configured, reachable = true, "reachable"
-			verified = verification(observed.Profile, 1, nil, observed.RuntimeGeneration, observed.BuildID, observed.Protocol, now)
+			verified = settings.Verification(observed.Profile, 1, nil, observed.RuntimeGeneration, observed.BuildID, observed.Protocol, now)
 		case "signed_out":
 			reachable, needs = "reachable", "Sign in to ChatGPT in the isolated Farol window."
 		case "unreachable":
@@ -45,8 +46,8 @@ func Observe(observed Sighting, now string, preserve bool) Change {
 		default:
 			return nil, domain.ErrSettingsInput
 		}
-		return step(bumped(d), "chatgpt", kv("visited", true), kv("skipped", false), kv("configured", configured),
-			kv("reachable", reachable), kv("verified", verified), kv("needsAction", needs),
-			kv("unavailable", unavailable), kv("outcomeUnknown", unknown), kv("observedAt", now)), nil
+		return settings.Stepped(settings.Bumped(d), "chatgpt", document.PairOf("visited", true), document.PairOf("skipped", false), document.PairOf("configured", configured),
+			document.PairOf("reachable", reachable), document.PairOf("verified", verified), document.PairOf("needsAction", needs),
+			document.PairOf("unavailable", unavailable), document.PairOf("outcomeUnknown", unknown), document.PairOf("observedAt", now)), nil
 	}
 }

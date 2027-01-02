@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 )
 
@@ -16,18 +16,18 @@ import (
 // they were when the desktop's wire carried them.
 func TestPublicationKeepsItsBytesForAFullSource(t *testing.T) {
 	p, facts := currentSourcePublicationFixture(t)
-	proof := func(kind, schema string) *settings.Control {
-		return &settings.Control{
+	control := func(kind, schema string) *proof.Control {
+		return &proof.Control{
 			Kind:             kind,
 			Protocol:         "codex-app-server/v2",
 			BaseSchemaSHA256: strings.Repeat("c", 64),
 			SchemaSHA256:     strings.Repeat(schema, 64),
 		}
 	}
-	facts.Controls = &settings.Controls{
+	facts.Controls = &proof.Controls{
 		ExecutableSHA256: strings.Repeat("a", 64),
-		Message:          proof("codex-message-schema/v1", "8"),
-		Interrupt:        proof("codex-interrupt-schema/v1", "9"),
+		Message:          control("codex-message-schema/v1", "8"),
+		Interrupt:        control("codex-interrupt-schema/v1", "9"),
 		MessageLacking:   true,
 	}
 	request := sourcePublicationRequest(t, p, facts)

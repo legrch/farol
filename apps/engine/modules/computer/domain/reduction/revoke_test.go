@@ -1,17 +1,18 @@
-package settings
+package reduction
 
 import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 // Every change of the holds answers a new value: the one before stays as it was.
 func TestHoldsNeverChangeTheValueBefore(t *testing.T) {
-	d := rich(t)
-	read := refolded(d, "access", "read")
+	d := documentfixture.Rich(t)
+	read := documentfixture.Refolded(d, "access", "read")
 	taken := Taken(d, read)
 	first := Holds{}.With(taken, false)
 	owned := first.With(taken, true)
@@ -39,8 +40,8 @@ func TestHoldsNeverChangeTheValueBefore(t *testing.T) {
 }
 
 func TestOnlyWhatWasChosenNamesWhatItWasAskedOver(t *testing.T) {
-	d := rich(t)
-	read := refolded(d, "access", "read")
+	d := documentfixture.Rich(t)
+	read := documentfixture.Refolded(d, "access", "read")
 	if got := Taken(d, read); got.Before != d || got.Lowered != read {
 		t.Error("a choice")
 	}
@@ -50,8 +51,8 @@ func TestOnlyWhatWasChosenNamesWhatItWasAskedOver(t *testing.T) {
 }
 
 func TestWhatWasTakenStaysTakenOverTheNextDocument(t *testing.T) {
-	d := rich(t)
-	read := refolded(d, "access", "read")
+	d := documentfixture.Rich(t)
+	read := documentfixture.Refolded(d, "access", "read")
 	lost := Holds{}.With(Reduction{Lowered: read}, false)
 	next := d.With("computer.name", "Desk")
 	if got := lost.Rebased(d, next).reductions[0].Lowered; got.Text("computer.name") != "Desk" || lost.reductions[0].Lowered != read {
@@ -64,8 +65,8 @@ func TestWhatWasTakenStaysTakenOverTheNextDocument(t *testing.T) {
 }
 
 func TestTheMarkHoldsWhatTheOwnerTookAndWhatIsAnnounced(t *testing.T) {
-	d := rich(t)
-	read, none := Taken(d, refolded(d, "access", "read")), Taken(d, d.With("computer.commands", "none"))
+	d := documentfixture.Rich(t)
+	read, none := Taken(d, documentfixture.Refolded(d, "access", "read")), Taken(d, d.With("computer.commands", "none"))
 	held := Holds{}.With(read, true).With(none, false)
 	for name, row := range map[string]struct {
 		holds     Holds
@@ -87,9 +88,9 @@ func TestTheMarkHoldsWhatTheOwnerTookAndWhatIsAnnounced(t *testing.T) {
 }
 
 func TestTheOneFolderThatStaysIsNamed(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	removed := Holds{}.With(Taken(d, d.With("computer.workspaces", []any{})), true)
-	writing := Holds{}.With(Taken(d, refolded(d, "access", "read")), true)
+	writing := Holds{}.With(Taken(d, documentfixture.Refolded(d, "access", "read")), true)
 	if got := removed.Stays(d); got == nil || got.Allowed != "folder" || got.Folder == "" {
 		t.Error("folder", got)
 	}
@@ -124,14 +125,16 @@ func TestAccessStaysAreTheSameByWhatTheyName(t *testing.T) {
 }
 
 func TestOnlyAChosenLossIsAnnounced(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	for name, row := range map[string]struct {
-		change Change
+		change settings.Change
 		lowers bool
 	}{
-		"nothing":   {func(d *document.Object) (*document.Object, error) { return d, nil }, false},
-		"refused":   {func(*document.Object) (*document.Object, error) { return nil, domain.ErrSettingsInput }, false},
-		"read only": {func(d *document.Object) (*document.Object, error) { return refolded(d, "access", "read"), nil }, true},
+		"nothing": {func(d *document.Object) (*document.Object, error) { return d, nil }, false},
+		"refused": {func(*document.Object) (*document.Object, error) { return nil, domain.ErrSettingsInput }, false},
+		"read only": {func(d *document.Object) (*document.Object, error) {
+			return documentfixture.Refolded(d, "access", "read"), nil
+		}, true},
 	} {
 		got := Lowers(d, row.change, 0)
 		if (got != nil) != row.lowers || got != nil && got.Before != d {

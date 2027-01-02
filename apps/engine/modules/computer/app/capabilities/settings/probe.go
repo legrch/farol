@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 // probeLimit bounds the check of the chosen Codex that nobody asked for. Its program has shorter limits
@@ -63,7 +63,7 @@ func (s *Capability) probe(ctx context.Context) {
 	bounded, done := s.deps.Deadlines.WithTimeout(ctx, probeLimit)
 	defer done()
 	begun := s.deps.Now()
-	checked, err := s.deps.Codex.Check(bounded, settings.CodexPick{
+	checked, err := s.deps.Codex.Check(bounded, proof.CodexPick{
 		Path:     chosen.ExecutablePath,
 		Expected: chosen,
 	})
@@ -78,7 +78,7 @@ func (s *Capability) probe(ctx context.Context) {
 // beginProbe spends the one check on the Codex that is chosen at this moment. It
 // answers nil and spends nothing where the owner was stopped, the file cannot be
 // read, or the owner chose none or had it measured since.
-func (s *Capability) beginProbe() *settings.Codex {
+func (s *Capability) beginProbe() *proof.Codex {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopped {
@@ -88,14 +88,14 @@ func (s *Capability) beginProbe() *settings.Codex {
 	if shown.Unread {
 		return nil
 	}
-	chosen := settings.Unmeasured(shown.Document, s.measured.held)
+	chosen := proof.Unmeasured(shown.Document, s.measured.held)
 	s.probing.begun = chosen != nil
 	return chosen
 }
 
 // remeasure takes a check nobody asked for, and tells the publication in force
 // where that is to carry it. Nothing is saved or withdrawn for it. Until ctx ends it waits for the turn.
-func (s *Capability) remeasure(ctx context.Context, found settings.Checked) {
+func (s *Capability) remeasure(ctx context.Context, found proof.Checked) {
 	leave := s.enter(ctx)
 	if leave == nil {
 		return
