@@ -65,7 +65,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 		}
 	}()
 	answer, err := func() (*Replaced, error) {
-		if beginning && s.deps.Leases != nil {
+		if beginning {
 			held, err := s.deps.Leases.Acquire(ctx)
 			if err != nil {
 				return nil, err

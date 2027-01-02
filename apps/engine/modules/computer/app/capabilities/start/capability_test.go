@@ -138,6 +138,7 @@ func (w *world) service() *Capability {
 		Keys:        w,
 		Desktop:     w,
 		Recovery:    w,
+		Shipped:     shippedClient{},
 		Log:         w,
 		MCP: clientport.TunnelMCP{
 			Program: "/farol",
@@ -705,10 +706,14 @@ type concluded struct {
 
 func (c concluded) Fence() *connector.FenceRecovery { return c.fence }
 
-func TestTheFenceIsWhatTheLaunchConcluded(t *testing.T) {
-	fence := &connector.FenceRecovery{Status: "reconciled"}
-	if New(Deps{}).fence() != nil || New(Deps{Recovery: concluded{fence}}).fence() != fence {
-		t.Fatal("not the concluded fence")
+func TestNoStartIsMadeOverAFenceThatTheLaunchCouldNotReconcile(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	s.deps.Recovery = concluded{&connector.FenceRecovery{
+		Status: "kept",
+		Code:   "EXECUTION_FENCE_UNRECONCILED",
+	}}
+	if outcome := run(t, s, connector.StartByOwner); outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorFence) || len(w.opened) != 0 {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }
 

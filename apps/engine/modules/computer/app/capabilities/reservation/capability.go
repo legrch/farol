@@ -18,7 +18,6 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // The codes of the answers, as the desktop has always spelled them.
@@ -103,14 +102,10 @@ func (s *Capability) try(holder capabilityport.Holder, command admission.Command
 }
 
 func (s *Capability) answer(ctx context.Context, status connector.RecordStatus, code string) connector.Recorded {
-	var shown *document.Object
-	if s.deps.Records != nil {
-		shown = s.deps.Records.Current(ctx)
-	}
 	return connector.Recorded{
 		Status:   status,
 		Code:     code,
-		Document: shown,
+		Document: s.deps.Records.Current(ctx),
 	}
 }
 

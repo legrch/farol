@@ -31,6 +31,7 @@ import (
 	custodyrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const (
@@ -265,16 +266,17 @@ func (d *desktop) start() {
 	must(d.t, err)
 	key, err := custodyrepo.Open(d.path("private"))
 	must(d.t, err)
-	d.owner = settingscap.New(settingscap.Deps{
+	d.owner = settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: documents{file, d},
 		IDs:       fixtureIDs(func() string { return attempt }),
-	})
+	}))
 	_ = d.owner.Initialize(context.Background(), false)
 	must(d.t, err)
 	d.service = custodycap.New(custodycap.Deps{
 		Authority: d,
 		Records:   records{d.owner, d},
+		Display:   unseen{},
 		Keys:      keys{key, d},
 		Process:   d,
 		Tunnel:    d,
@@ -541,3 +543,8 @@ type fixtureIDs func() string
 func (f fixtureIDs) NewID() string {
 	return f()
 }
+
+// unseen is a display that nobody looks at.
+type unseen struct{}
+
+func (unseen) ShowRecovery(*connector.KeyRecovery) {}

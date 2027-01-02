@@ -46,9 +46,6 @@ func (c *Capability) snapshot(ctx context.Context, config []byte) (*policy.Polic
 }
 
 func (c *Capability) identity(p policy.Policy) (string, bool) {
-	if c.digester == nil {
-		return "", false
-	}
 	hash, err := c.digester.Digest(p)
 	if err != nil || !digest.Valid(hash) {
 		return "", false

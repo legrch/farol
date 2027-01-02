@@ -435,10 +435,9 @@ func TestAProgramRunsOnlyForACommandThatMayBeMade(t *testing.T) {
 		before func(*Capability, *world)
 		code   string
 	}{
-		"closed":            {func(_ *Capability, w *world) { w.closed = true }, codeTransition},
-		"running":           {func(_ *Capability, w *world) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
-		"starting":          {func(_ *Capability, w *world) { w.starting = true }, "CONNECTOR_STOP_REQUIRED"},
-		"without a journal": {func(s *Capability, _ *world) { s.deps.Records = nil }, codeUnavailable},
+		"closed":   {func(_ *Capability, w *world) { w.closed = true }, codeTransition},
+		"running":  {func(_ *Capability, w *world) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
+		"starting": {func(_ *Capability, w *world) { w.starting = true }, "CONNECTOR_STOP_REQUIRED"},
 	} {
 		s, w, p := running(t)
 		row.before(s, w)

@@ -13,7 +13,7 @@ func (r *Capability) WithdrawConnectorForStop(ctx context.Context, params capabi
 	parentID := params.ParentID
 	id := params.ParticipantID
 
-	if r == nil || r.store == nil {
+	if r == nil {
 		return unavailable()
 	}
 	return r.store.WithdrawOriginalStopParticipant(ctx, repoport.WithdrawOriginalStopParticipantParams{

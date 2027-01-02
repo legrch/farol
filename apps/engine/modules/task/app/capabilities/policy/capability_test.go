@@ -137,10 +137,9 @@ func TestIdentityClassesAndUnavailable(t *testing.T) {
 			}
 		})
 	}
-	for _, c := range []*Capability{nil, New(Deps{}), New(Deps{Decoder: &decoder{p: fixture()}})} {
-		if got, err := c.IdentifyTaskPolicy(nil); err == nil {
-			t.Fatal(got)
-		}
+	var missing *Capability
+	if got, err := missing.IdentifyTaskPolicy(nil); err == nil {
+		t.Fatal(got)
 	}
 	if got, err := New(Deps{
 		Decoder:  &decoder{p: fixture()},

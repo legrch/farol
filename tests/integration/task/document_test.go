@@ -39,6 +39,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const (
@@ -129,7 +130,10 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Repo, func(string)
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = reservationcap.New(reservationcap.Deps{Starts: idleConnector{}})
+var unconnected = reservationcap.New(reservationcap.Deps{
+	Starts:  idleConnector{},
+	Records: noDocument{},
+})
 
 type idleConnector struct {
 	capabilityport.AuthorityStarts
@@ -167,7 +171,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks := taskReaders()
-	writer := settingscap.New(settingscap.Deps{
+	writer := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:     readBuildID,
 		Documents:   files,
 		History:     store,
@@ -176,7 +180,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		Delivery:    true,
 		Deadlines:   systemclock.System{},
 		Reservation: taskHolds{unconnected},
-	})
+	}))
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
@@ -313,7 +317,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks := taskReaders()
-	writer := settingscap.New(settingscap.Deps{
+	writer := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:     readBuildID,
 		Documents:   files,
 		History:     store,
@@ -322,7 +326,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		Delivery:    true,
 		Deadlines:   systemclock.System{},
 		Reservation: taskHolds{unconnected},
-	})
+	}))
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
@@ -504,3 +508,10 @@ func (h taskHolds) HoldPublication(ctx context.Context) *capabilityport.HoldPubl
 		Refused: refusal,
 	}
 }
+
+// noDocument holds no document for a refusal of the reservation to show.
+type noDocument struct {
+	capabilityport.AuthorityRecords
+}
+
+func (noDocument) Current(context.Context) *document.Object { return nil }

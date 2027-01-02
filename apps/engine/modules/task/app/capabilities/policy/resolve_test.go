@@ -150,18 +150,9 @@ func TestPolicyValidation(t *testing.T) {
 }
 
 func TestDependenciesAndDigestFailures(t *testing.T) {
-	for _, svc := range []*Capability{nil, New(Deps{
-		Decoder:   nil,
-		Digester:  goodDigest(),
-		Supported: nil,
-	}), New(Deps{
-		Decoder:   &decoder{p: fixture()},
-		Digester:  nil,
-		Supported: []string{"codex"},
-	})} {
-		if r := resolved(svc, nil, nil); r.Status != policy.Unavailable || r.Selection != nil {
-			t.Fatal(r)
-		}
+	var missing *Capability
+	if r := resolved(missing, nil, nil); r.Status != policy.Unavailable || r.Selection != nil {
+		t.Fatal(r)
 	}
 	for _, value := range []string{"", strings.Repeat("A", 64), strings.Repeat("a", 63), strings.Repeat("a", 65), strings.Repeat("g", 64)} {
 		if r := resolved(New(Deps{

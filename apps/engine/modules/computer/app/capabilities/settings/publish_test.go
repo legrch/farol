@@ -527,10 +527,6 @@ func TestNothingIsPublishedWhileTheAuthorityIsHeld(t *testing.T) {
 	h := &holds{taken: true}
 	before := s.Snapshot(t.Context())
 	outcome(t, restore(t, s, h), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
-	s.deps.Reservation = nil
-	if got := s.Restore(t.Context()); got.Status != Refused {
-		t.Fatal("published without a way to take the authority", got)
-	}
 	if after := s.Snapshot(t.Context()); w.order() != "" || w.served || after.Sequence != before.Sequence {
 		t.Fatal("published")
 	}

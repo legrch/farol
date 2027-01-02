@@ -59,6 +59,7 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/computerfixture"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const (
@@ -293,7 +294,7 @@ func compose(t *testing.T) *composed {
 	var booking struct {
 		*reservationcap.Capability
 	}
-	c.owner = settingscap.New(settingscap.Deps{
+	c.owner = settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:     "build",
 		Documents:   c.file,
 		Held:        file.Held(),
@@ -305,7 +306,7 @@ func compose(t *testing.T) *composed {
 		IDs:         fixtureIDs(func() string { return composedComputer }),
 		Reservation: writerHolds{Capability: &booking.Capability},
 		Now:         func() time.Time { return time.Now().Add(c.later) },
-	})
+	}))
 	c.owner.Initialize(ctx, false)
 	c.owner.Attach(documentcap.New(documentcap.Deps{
 		Root:  c.root,
@@ -392,6 +393,7 @@ func compose(t *testing.T) *composed {
 		Resume:      idleEvents{},
 		Desktop:     beside,
 		Folders:     c.folders,
+		Runtime:     beside,
 		Connection:  idleEvents{},
 		Now:         time.Now,
 		IDs:         fixtureIDs(profile.NewID),
@@ -407,16 +409,17 @@ func compose(t *testing.T) *composed {
 	}), settingsrpc.New(c.owner).Shown, lease))
 	must(t, err)
 	c.resume = resumecap.New(resumecap.Deps{
-		Records:   c.owner,
-		Now:       time.Now,
-		Checks:    records,
-		Connector: unconnected{},
-		Desktop:   beside,
-		Folders:   c.authority,
-		Authority: booking.Capability,
-		Slot:      c.slot,
-		Timers:    systemclock.System{},
-		BuildID:   composedBuild,
+		Records:    c.owner,
+		Now:        time.Now,
+		Checks:     records,
+		Connector:  unconnected{},
+		Desktop:    beside,
+		Folders:    c.authority,
+		Connection: idleEvents{},
+		Authority:  booking.Capability,
+		Slot:       c.slot,
+		Timers:     systemclock.System{},
+		BuildID:    composedBuild,
 	})
 	t.Cleanup(func() { _ = c.resume.Close(context.Background()) })
 

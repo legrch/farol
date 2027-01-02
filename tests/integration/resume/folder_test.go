@@ -41,6 +41,7 @@ import (
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/computerfixture"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const workspaceID = "00000000-0000-4000-8000-000000000002"
@@ -181,12 +182,12 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 		t.Fatal(err)
 	}
 	file := &memory{}
-	owner := settingscap.New(settingscap.Deps{
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   "build",
 		Documents: file,
 		History:   file,
 		IDs:       fixtureIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
-	})
+	}))
 	owner.Initialize(ctx, false)
 	records := owner
 	added := records.Record(ctx, request.Added(settings.AddCommand{
@@ -249,6 +250,7 @@ func foldersOver(a *around, changes ...func(*foldercap.Deps)) (resumed, *authori
 		Resume:      idleEvents{},
 		Desktop:     admissions{a: a},
 		Folders:     folders,
+		Runtime:     admissions{a: a},
 	})
 	return resumed{
 		Capability: admit,
@@ -571,6 +573,7 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 					Roots:     folderrepo.Roots{},
 					Browser:   browser,
 					Connector: unused{},
+					Slot:      a.slot,
 					BuildID:   strings.Repeat("a", 64),
 					Home:      "/nonexistent-home",
 					Now:       time.Now,
@@ -579,16 +582,17 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
 			again := resumecap.New(resumecap.Deps{
-				Records:   a.owner,
-				Now:       time.Now,
-				Checks:    records,
-				Connector: idle{},
-				Folders:   check,
-				Desktop:   a,
-				Authority: idle{},
-				Slot:      idle{},
-				Timers:    timer,
-				BuildID:   strings.Repeat("a", 64),
+				Connection: idleEvents{},
+				Records:    a.owner,
+				Now:        time.Now,
+				Checks:     records,
+				Connector:  idle{},
+				Folders:    check,
+				Desktop:    a,
+				Authority:  idle{},
+				Slot:       idle{},
+				Timers:     timer,
+				BuildID:    strings.Repeat("a", 64),
 			})
 			t.Cleanup(func() { _ = again.Close(context.Background()) })
 			before := a.Current(ctx).Count("revision")
@@ -674,16 +678,17 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
 			again := resumecap.New(resumecap.Deps{
-				Records:   a.owner,
-				Now:       time.Now,
-				Checks:    records,
-				Connector: idle{},
-				Folders:   check,
-				Desktop:   a,
-				Authority: idle{},
-				Slot:      idle{},
-				Timers:    timer,
-				BuildID:   strings.Repeat("a", 64),
+				Connection: idleEvents{},
+				Records:    a.owner,
+				Now:        time.Now,
+				Checks:     records,
+				Connector:  idle{},
+				Folders:    check,
+				Desktop:    a,
+				Authority:  idle{},
+				Slot:       idle{},
+				Timers:     timer,
+				BuildID:    strings.Repeat("a", 64),
 			})
 			t.Cleanup(func() { _ = again.Close(context.Background()) })
 			launched, err := again.Launch(ctx, capabilityport.ConnectionLaunch{
@@ -798,16 +803,17 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 		})
 	})
 	again := resumecap.New(resumecap.Deps{
-		Records:   a.owner,
-		Now:       time.Now,
-		Checks:    records,
-		Connector: idle{},
-		Folders:   unchecked{folders},
-		Desktop:   a,
-		Authority: idle{},
-		Slot:      idle{},
-		Timers:    systemclock.System{},
-		BuildID:   strings.Repeat("a", 64),
+		Connection: idleEvents{},
+		Records:    a.owner,
+		Now:        time.Now,
+		Checks:     records,
+		Connector:  idle{},
+		Folders:    unchecked{folders},
+		Desktop:    a,
+		Authority:  idle{},
+		Slot:       idle{},
+		Timers:     systemclock.System{},
+		BuildID:    strings.Repeat("a", 64),
 	})
 	within, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()

@@ -23,8 +23,8 @@ import (
 // of the root a read needs.
 type Deps struct {
 	Publication capabilityport.FolderPublication
-	// Native is the workspace on the disk, nil where the root has none. It and
-	// Clock are asked at each call: the routes are composed once, and each of
+	// Native answers the workspace on the disk, nil where the root has none. It
+	// and Clock are asked at each call: the routes are composed once, and each of
 	// their calls reads what the root holds then.
 	Native clientport.FoldersSource
 	Clock  clientport.RootClock
@@ -73,7 +73,7 @@ type directoryQuery struct {
 // open renews the owner approval and reads under the publication in force at the
 // generation.
 func (c *Capability) open(ctx context.Context, scope capabilityport.FolderScope) (*reading, error) {
-	if c.d.Publication == nil || !c.Ready() || c.d.Clock == nil {
+	if !c.Ready() {
 		return nil, &domain.FolderFailure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
 	}
 	native := c.d.Native.NativeFolders()

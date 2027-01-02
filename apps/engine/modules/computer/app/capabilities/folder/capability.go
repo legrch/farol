@@ -35,7 +35,7 @@ type Deps struct {
 	Browser   capabilityport.FolderBrowser
 	Connector capabilityport.FolderConnector
 	// Slot is the connector's one operation, which a verification takes for as
-	// long as it lasts; without one nothing is claimed.
+	// long as it lasts.
 	Slot capabilityport.CheckSlot
 	// Authority is held for as long as a withdrawal lasts. Every other change of
 	// what is approved is asked for by its owner, which then holds it.

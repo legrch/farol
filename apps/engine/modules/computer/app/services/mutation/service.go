@@ -17,8 +17,7 @@ import (
 // Service per call.
 
 // Deps are the ports of the connector mutation operations. A function is
-// read at the call. A missing Writes, Identity, Clock, Engine or Valid makes
-// every operation refuse.
+// read at the call.
 type Deps struct {
 	// Writes are the attempts on the root's operation ledger.
 	Writes capabilityport.Writes
@@ -29,8 +28,6 @@ type Deps struct {
 	Engine   capabilityport.MutationWriters
 	Digester capabilityport.MutationWriters
 	Clock    clientport.RootClock
-
-	// Unavailable is the refusal of a read without a live slot.
 }
 
 // Service is the connector mutation operations over one root's ledger.
@@ -61,7 +58,7 @@ func For(c *Service, slot capabilityport.Slot) Slotted {
 // ready is the engine of one call, where the operations have everything they
 // need.
 func (c *Service) ready() (capabilityport.MutationEngine, bool) {
-	if c == nil || c.d.Writes == nil || c.d.Identity == nil || c.d.Clock == nil || c.d.Engine == nil || !c.d.Writes.Ready() {
+	if c == nil || !c.d.Writes.Ready() {
 		return nil, false
 	}
 	engine := c.d.Engine.Engine()

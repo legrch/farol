@@ -356,6 +356,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				Records:   records,
 				Keys:      keys,
 				Process:   records,
+				Display:   unseen{},
 				Tunnel:    clientExit(func(context.Context) error { return nil }),
 			})
 			typed := connector.NewSecret(c.typed)
@@ -629,3 +630,8 @@ func TestAFailureFromTheRenameOnIsNotAKeptKey(t *testing.T) {
 	}
 	holds(t, root, second)
 }
+
+// unseen is a display that nobody looks at.
+type unseen struct{}
+
+func (unseen) ShowRecovery(*connector.KeyRecovery) {}

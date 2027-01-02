@@ -855,7 +855,9 @@ func TestARefusalKeepsItsCodeAndTheRestIsUnknown(t *testing.T) {
 	}
 	failures(t, composed(published{err: errors.New("lost")}, disk{}), scope, folder.CodeReadFailed, true)
 	failures(t, composed(published{err: &domain.FolderFailure{Code: "AUTHORITY_EXPIRED"}}, disk{}), scope, "AUTHORITY_EXPIRED", false)
-	failures(t, New(Deps{}), scope, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", false)
+	// A root without a workspace on the disk reads nothing.
+	without := New(Deps{Native: nativeFoldersStub(func() clientport.Folders { return nil })})
+	failures(t, without, scope, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", false)
 }
 
 // Only an allowlisted code and source leave a read; an exclusion is told.

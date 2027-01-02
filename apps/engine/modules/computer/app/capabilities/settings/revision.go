@@ -37,9 +37,6 @@ func (s *Capability) moves(ctx context.Context, before, candidate, original *doc
 	if measured && s.tellable(ctx) {
 		return true, s.unmoved(original)
 	}
-	if s.deps.Tasks == nil {
-		return false, errTasks
-	}
 	changed, err := s.deps.Tasks.Changed(ctx, peerport.ChangedParams{
 		Before: before,
 		After:  candidate,

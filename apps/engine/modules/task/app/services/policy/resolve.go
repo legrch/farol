@@ -15,7 +15,7 @@ type ResolvePolicyQuery struct {
 type ResolvePolicyResult policy.Resolution
 
 func (s *Service) ResolvePolicy(ctx context.Context, q ResolvePolicyQuery) (*ResolvePolicyResult, error) {
-	if s == nil || s.policy == nil {
+	if s == nil {
 		return &ResolvePolicyResult{Status: policy.Unavailable}, nil
 	}
 	result, err := s.policy.Resolve(ctx, capabilityport.ResolveParams{

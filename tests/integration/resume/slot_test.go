@@ -197,16 +197,17 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	}
 	check := &counted{ResumeFolders: folders}
 	again := resumecap.New(resumecap.Deps{
-		Records:   a.owner,
-		Now:       time.Now,
-		Checks:    folderRecords,
-		Connector: c,
-		Folders:   check,
-		Desktop:   a,
-		Authority: outer.reservation,
-		Slot:      outer.s,
-		Timers:    systemclock.System{},
-		BuildID:   strings.Repeat("a", 64),
+		Connection: idleEvents{},
+		Records:    a.owner,
+		Now:        time.Now,
+		Checks:     folderRecords,
+		Connector:  c,
+		Folders:    check,
+		Desktop:    a,
+		Authority:  outer.reservation,
+		Slot:       outer.s,
+		Timers:     systemclock.System{},
+		BuildID:    strings.Repeat("a", 64),
 	})
 	t.Cleanup(func() { _ = again.Close(ctx) })
 	launched, err := again.Launch(ctx, capabilityport.ConnectionLaunch{

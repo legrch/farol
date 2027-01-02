@@ -33,6 +33,7 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/computerfixture"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const (
@@ -87,11 +88,11 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(config, "config.json"), startingFile(t, "ready"), 0o600))
 	file, err := settingsrepo.Open(config)
 	must(t, err)
-	saved := settingscap.New(settingscap.Deps{
+	saved := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: file,
 		IDs:       fixtureIDs(func() string { return liveEdit }),
-	})
+	}))
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	slots := saved.Deliveries(settings.Scope{

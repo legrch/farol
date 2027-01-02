@@ -6,11 +6,8 @@ func (c *Capability) Stop() error {
 	c.stops++
 	owner := c.owner
 	c.mutex.Unlock()
-	switch {
-	case owner != nil:
+	if owner != nil {
 		return owner.Stop()
-	case c.deps.Factory != nil:
-		return c.unowned()
 	}
-	return nil
+	return c.unowned()
 }

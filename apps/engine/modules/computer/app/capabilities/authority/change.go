@@ -66,9 +66,6 @@ func (w writer) Change(ctx context.Context, cmd ChangeCommand) (*ChangeResult, e
 
 func (w writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeResult) (outcome Outcome) {
 	s := w.authority
-	if s.deps.Records == nil {
-		return s.refused(ctx, codeUnavailable)
-	}
 	if cmd.Command == nil || w.apply == nil {
 		return s.refused(ctx, codeInput)
 	}

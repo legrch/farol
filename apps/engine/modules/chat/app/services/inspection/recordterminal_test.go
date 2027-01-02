@@ -212,25 +212,6 @@ func TestRecordFencesAReplyThatEndsPastTheDeadline(t *testing.T) {
 	}
 }
 
-// A service without a clock cannot judge its reply's deadline: the record is
-// refused before any effect and nothing is fenced.
-func TestRecordWithoutAClockRefusesBeforeAnyEffect(t *testing.T) {
-	h := &harness{}
-	service := h.service()
-	service.deps.Now = nil
-	err := For(service, func(recovery.Acknowledgement) error {
-		t.Fatal("replied")
-		return nil
-	}).RecordTerminal(context.Background(), RecordTerminalCommand{
-		Profile:     profile,
-		Observation: observation(),
-	})
-	if !errors.Is(err, domain.ErrHandoffInvalid) {
-		t.Fatal(err)
-	}
-	requireEvents(t, h)
-}
-
 // A refusal before or at the observation returns its error with no reply and
 // no fence; each opened owner still closes, the store before the profile.
 func TestRecordReturnsEachRefusalUnfenced(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
@@ -26,10 +27,10 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 			saved: ready(t),
 			lose:  row.lose,
 		}
-		owner := New(Deps{
+		owner := New(settingsfixture.Complete(Deps{
 			Documents: file,
 			IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
-		})
+		}))
 		out := owner
 		if out.Current(ctx) != nil {
 			t.Fatal("nothing is shown before the owner read the file")

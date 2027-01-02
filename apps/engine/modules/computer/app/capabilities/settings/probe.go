@@ -30,7 +30,7 @@ type probing struct {
 func (s *Capability) startProbe(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.deps.Codex == nil || s.stopped || s.probing.begun || s.probing.over != nil {
+	if s.stopped || s.probing.begun || s.probing.over != nil {
 		return
 	}
 	ctx, end := context.WithCancel(context.WithoutCancel(ctx))
@@ -67,7 +67,7 @@ func (s *Capability) probe(ctx context.Context) {
 		Path:     chosen.ExecutablePath,
 		Expected: chosen,
 	})
-	if checked != nil && checked.Refused != nil && s.deps.Refusals != nil && ctx.Err() == nil {
+	if checked != nil && checked.Refused != nil && ctx.Err() == nil {
 		s.deps.Refusals.Write(ctx, audit.CodexRefusal(checked.Refused.Proof, checked.Refused.Code, s.deps.Now().Sub(begun)))
 	}
 	if err == nil {

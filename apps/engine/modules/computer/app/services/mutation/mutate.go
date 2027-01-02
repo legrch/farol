@@ -42,10 +42,7 @@ func (on Slotted) MutateWorkspace(ctx context.Context, cmd MutateWorkspaceComman
 		return nil, &domain.MutationBoundary{Err: err}
 	}
 	// Without a digester nothing can measure the request, nor run it.
-	var digester clientport.MutationDigester
-	if c.d.Digester != nil {
-		digester = c.d.Digester.Digester()
-	}
+	digester := c.d.Digester.Digester()
 	if digester == nil {
 		return nil, mutation.InvalidRequest()
 	}

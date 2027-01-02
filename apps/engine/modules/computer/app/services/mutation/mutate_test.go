@@ -336,7 +336,7 @@ func TestMutateRequestLimit(t *testing.T) {
 		h := newMutationHarness(t)
 		var measured clientport.MutationDigestInput
 		if tc.name == "no digester" {
-			h.d.Digester = nil
+			h.d.Digester = digestStub(func() clientport.MutationDigester { return nil })
 		} else {
 			h.d.Digester = digesterOf(sizedDigest{
 				size:     tc.size,

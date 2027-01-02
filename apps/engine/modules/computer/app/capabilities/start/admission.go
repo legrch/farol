@@ -57,7 +57,7 @@ func (a *attempt) admit(intent connector.StartIntent) capabilityport.ConnectionA
 		OriginalStopClear: true,
 		Unresolved:        s.unresolved(),
 		Withheld:          deps.Records.Withheld(a.kept),
-		Fence:             s.fence(),
+		Fence:             s.deps.Recovery.Fence(),
 		Running:           deps.Tunnel.State().Running,
 		Repair:            intent.Repairs(),
 	})

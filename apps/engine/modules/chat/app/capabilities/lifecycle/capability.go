@@ -21,15 +21,11 @@ import (
 type Deps struct {
 	Gate    owner.Gate
 	Journal repoport.Journal
-	// Browser is optional for admission-only assembly. Any browser assembly also
-	// requires Results, so an effective Send never lacks terminal retention.
-	// A missing capability refuses BEFORE withdrawal, persistence or any effect.
 	Browser clientport.Browser
 	Results repoport.DurableResults
 	// Trusted composition pins the accepted retention byte budget before admission.
 	ResultBytesLimit int
-	// Codec writes the frames and intents of conversations. Every browser
-	// assembly requires it.
+	// Codec writes the frames and intents of conversations.
 	Codec repoport.LifecycleCodec
 }
 
@@ -65,7 +61,7 @@ func New(ctx context.Context, scope journal.Scope, deps Deps) (*Capability, erro
 	if ctx.Err() != nil {
 		return nil, domain.ErrLifecycleCancelled
 	}
-	if deps.Results != nil && deps.ResultBytesLimit < 1 {
+	if deps.ResultBytesLimit < 1 {
 		return nil, domain.ErrLifecycleInvalid
 	}
 	queue, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
@@ -124,9 +120,6 @@ func (s *Capability) settlementAvailable(ctx context.Context) error {
 }
 
 func (s *Capability) intentDigest(binding turn.TurnBinding, target conversation.Target, prompt string) (string, error) {
-	if s.deps.Codec == nil {
-		return "", domain.ErrLifecycleUnavailable
-	}
 	bytes, err := s.deps.Codec.EncodeTurnIntent(repoport.EncodeTurnIntentParams{
 		Binding: binding,
 		Target:  target,

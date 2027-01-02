@@ -23,10 +23,7 @@ func (a *attempt) startClient(intent connector.StartIntent) capabilityport.Conne
 	// The old owner is stopped above. The shipped client replaces a saved one
 	// that differs without replaying anything.
 	saved := held.Connector.TunnelClient
-	var shipped *tunnel.Executable
-	if deps.Shipped != nil {
-		shipped = deps.Shipped.Facts().Shipped()
-	}
+	shipped := deps.Shipped.Facts().Shipped()
 	if shipped != nil && (saved.ExecutablePath != shipped.Path || saved.ExecutableSHA256 != shipped.SHA256) {
 		if answer, bound := a.rebind(*shipped); !bound {
 			return answer

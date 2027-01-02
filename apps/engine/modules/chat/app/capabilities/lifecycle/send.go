@@ -83,9 +83,6 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	if s == nil || prompt == "" || !utf8.ValidString(prompt) || deadlineMillis == 0 || !opaque.Valid(failureResultID) {
 		return nil, domain.ErrLifecycleInvalid
 	}
-	if s.deps.Browser == nil {
-		return nil, domain.ErrLifecycleUnavailable
-	}
 	var target conversation.Target
 	var intentDigest string
 	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
@@ -208,9 +205,6 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	}
 	if outcome == turn.Failed {
 		// A known failure result is retained before result-ready publication.
-		if s.deps.Results == nil {
-			return nil, s.fail(m)
-		}
 		s.deps.Gate.Lock()
 		currentErr := s.current(ctx, m)
 		metadata := retainedConversation(h, h.output)

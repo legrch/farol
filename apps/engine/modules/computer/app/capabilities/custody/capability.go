@@ -179,7 +179,5 @@ func (c *Capability) retain(next *retained) {
 // The display takes only the settings snapshot lock.
 func (c *Capability) publishRetained(next *retained) {
 	c.retained = next
-	if c.deps.Display != nil {
-		c.deps.Display.ShowRecovery(next.recovery())
-	}
+	c.deps.Display.ShowRecovery(next.recovery())
 }

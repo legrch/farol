@@ -82,7 +82,7 @@ func route(t *testing.T) *routed {
 	slot := slotStub{}
 	New(func() mutationsvc.Slotted {
 		r.built++
-		return mutationsvc.For(mutationsvc.New(mutationsvc.Deps{}), slot)
+		return mutationsvc.For(mutationsvc.New(mutationsvc.Deps{Writes: unready{}}), slot)
 	}, slot, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails
@@ -252,3 +252,10 @@ func TestEveryRequestBindsTheCurrentOwner(t *testing.T) {
 }
 
 func (slotStub) ConnectionID() string { return "chatgpt" }
+
+// unready is a ledger that takes no attempt.
+type unready struct {
+	capabilityport.Writes
+}
+
+func (unready) Ready() bool { return false }

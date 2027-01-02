@@ -140,7 +140,7 @@ func (c *Capability) seal(ctx context.Context, in *capabilityport.HandoffScope) 
 	if !c.own(grant.Origin) || b.OwnerID != c.d.OwnerID || !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || !c.d.Parent.Bound() {
 		return domain.ErrIdentity
 	}
-	if !grant.See || c.d.Clients == nil || c.d.Journal == nil || c.d.Journal.Unreadable() {
+	if !grant.See || c.d.Journal.Unreadable() {
 		return domain.ErrUnavailable
 	}
 	return nil

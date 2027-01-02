@@ -55,9 +55,7 @@ func (c *Capability) Close(ctx context.Context) error {
 		<-end.done
 		failures = append(failures, end.err)
 	}
-	if c.d.Journal != nil {
-		failures = append(failures, c.d.Journal.Close())
-	}
+	failures = append(failures, c.d.Journal.Close())
 	c.d.Gate.Lock()
 	c.closeErr = errors.Join(failures...)
 	close(c.closeDone)

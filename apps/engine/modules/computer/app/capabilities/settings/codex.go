@@ -51,7 +51,7 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 		return capabilityport.CodexChecked{}, ctx.Err()
 	}
 	out := capabilityport.CodexChecked{Report: func(ctx context.Context) {
-		if refused != nil && s.deps.Refusals != nil {
+		if refused != nil {
 			s.deps.Refusals.Write(ctx, audit.CodexRefusal(refused.Proof, refused.Code, took))
 		}
 	}}
@@ -65,12 +65,9 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 		if failed.Code == domain.CodexStale {
 			return out, ctx.Err()
 		}
-		canonical := ""
-		if s.deps.CodexFiles != nil {
-			look, done := s.deps.Deadlines.WithTimeout(ctx, lookLimit)
-			canonical = s.deps.CodexFiles.Canonical(look, pick.Path)
-			done()
-		}
+		look, done := s.deps.Deadlines.WithTimeout(ctx, lookLimit)
+		canonical := s.deps.CodexFiles.Canonical(look, pick.Path)
+		done()
 		rule := settings.OfSavedHost(pick.Path, canonical, settings.RecordedOf(failed))
 		if choice.Path == "" {
 			rule = settings.StillOf(saved, rule)
@@ -122,9 +119,6 @@ func (s *Capability) announcing(change request.Change) func(context.Context) (un
 // examine has the pick checked within its bound. Where that or ctx ends first the
 // check is given up, and its program with it.
 func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
-	if s.deps.Codex == nil {
-		return settings.Checked{}, nil, &domain.CodexFailure{Code: domain.CodexFailed}
-	}
 	bounded, done := s.deps.Deadlines.WithTimeout(ctx, choiceLimit)
 	defer done()
 	var found settings.Checked
@@ -158,7 +152,7 @@ func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (sett
 // missing is the path of the saved Codex where no file is at it any more.
 func (s *Capability) missing(ctx context.Context) string {
 	saved := settings.SavedCodexOf(s.Current(ctx)).Path
-	if saved == "" || s.deps.CodexFiles == nil {
+	if saved == "" {
 		return ""
 	}
 	look, done := s.deps.Deadlines.WithTimeout(ctx, lookLimit)

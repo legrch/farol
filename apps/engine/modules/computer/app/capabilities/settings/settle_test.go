@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // unsettled is a saved document whose connector start came to no known end.
@@ -66,11 +67,11 @@ func TestOnlyAFreshStartSettlesAtTheLoad(t *testing.T) {
 			t:    t,
 			file: unsettled(t),
 		}
-		s := New(Deps{
+		s := New(settingsfixture.Complete(Deps{
 			Documents: w,
 			History:   w,
 			IDs:       freshIDs(func() string { return computerID }),
-		})
+		}))
 		result := s.Initialize(context.Background(), fresh)
 		outcome(t, result, Done, "")
 		if settings.Unsettled(result.Document) == fresh || settings.Unsettled(w.file) == fresh {

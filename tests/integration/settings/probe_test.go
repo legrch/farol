@@ -28,6 +28,7 @@ import (
 	taskprobepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // carrying is the owner of the tasks as a publication asks it: it keeps what the
@@ -108,7 +109,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 
 	// The next engine: another writer over the same file and publication.
 	tasks, d := &carrying{}, &desktop{t: t}
-	next := settingscap.New(settingscap.Deps{
+	next := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   "build",
 		Documents: c.file,
 		Held:      c.file.Held(),
@@ -120,7 +121,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 		IDs:       fixtureIDs(func() string { return composedComputer }),
 		Now:       time.Now,
 		Codex:     computerprobepeer.Client{Task: taskprobepeer.New(probesvc.New(probesvc.Deps{Probe: client}))},
-	})
+	}))
 	next.Initialize(t.Context(), false)
 	next.Attach(documentcap.New(documentcap.Deps{
 		Root:  c.root,

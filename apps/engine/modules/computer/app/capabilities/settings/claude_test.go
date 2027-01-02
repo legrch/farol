@@ -30,6 +30,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 type approvalGate struct {
@@ -94,12 +95,12 @@ func startClaude(t *testing.T, d *document.Object, store capabilityport.OwnerApp
 		file: d,
 		on:   map[string]func(){},
 	}
-	s := New(Deps{
+	s := New(settingsfixture.Complete(Deps{
 		Documents: w,
 		History:   w,
 		BuildID:   strings.Repeat("c", 64),
 		Claude:    NewClaude("owner", store, &atomic.Pointer[Choices]{}),
-	})
+	}))
 	outcome(t, s.Initialize(t.Context(), false), Done, "")
 	return s, w
 }
@@ -685,7 +686,7 @@ func claudeWriter(t *testing.T, before *document.Object) (*Capability, *world, *
 		BuildID:     strings.Repeat("c", 64),
 		Claude:      NewClaude("owner", store, &atomic.Pointer[Choices]{}),
 	}
-	s := New(deps)
+	s := New(settingsfixture.Complete(deps))
 	outcome(t, s.Initialize(t.Context(), false), Done, "")
 	if !s.Attach(w) {
 		t.Fatal("missing publication")

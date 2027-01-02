@@ -99,7 +99,7 @@ type Deps struct {
 	// changed.
 	Observer clientport.AuthorityObserver
 	// Runtime names the desktop's runtime to a check of the resume; empty is an
-	// offline one, as is none.
+	// offline one.
 	Runtime capabilityport.Admissions
 }
 
@@ -114,14 +114,10 @@ func New(deps Deps) *Capability {
 }
 
 func (s *Capability) answer(ctx context.Context, status Status, code string) Outcome {
-	var shown *document.Object
-	if s.deps.Records != nil {
-		shown = s.deps.Records.Current(ctx)
-	}
 	return Outcome{
 		Status:   status,
 		Code:     code,
-		Document: shown,
+		Document: s.deps.Records.Current(ctx),
 	}
 }
 
