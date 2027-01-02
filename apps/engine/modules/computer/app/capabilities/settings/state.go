@@ -81,7 +81,7 @@ func (s *Capability) reread(ctx context.Context, d, saved *document.Object, unre
 	if unread {
 		candidate = nil
 	}
-	s.pauseClaude(ctx, candidate)
+	s.pause(ctx, candidate)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	taken := s.take(held, saved)

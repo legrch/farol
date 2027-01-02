@@ -20,7 +20,7 @@ func (s *Capability) Cut(ctx context.Context) Outcome {
 // Every loss, including one reported by the writer itself, ends the grant
 // before the file fence or a withdrawal can wait.
 func (s *Capability) lose() {
-	s.retireClaude()
+	s.deps.Claude.Retire()
 	s.fenceDocument()
 }
 

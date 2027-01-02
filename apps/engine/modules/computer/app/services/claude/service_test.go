@@ -72,6 +72,7 @@ func setup(t *testing.T) *fixture {
 	}
 	f.service = New(Deps{
 		Settings:    f,
+		Projection:  f,
 		Publication: published{},
 		View:        f,
 		Session:     f,

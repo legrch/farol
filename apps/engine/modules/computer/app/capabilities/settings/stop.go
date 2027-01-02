@@ -55,7 +55,7 @@ func (s *Capability) Stop(ctx context.Context, params StopParams) *StopResult {
 	if !params.Current() || s.current() != original {
 		return refused()
 	}
-	s.pauseClaude(ctx, candidate)
+	s.pause(ctx, candidate)
 	if err := params.Admit(ctx, plan); err != nil {
 		return lost()
 	}

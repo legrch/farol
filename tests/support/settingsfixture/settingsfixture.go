@@ -14,6 +14,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/pkg/clock"
@@ -25,6 +26,7 @@ import (
 func Complete[D any](deps D) D {
 	doubles := map[reflect.Type]any{
 		reflect.TypeFor[repoport.HeldMark]():                  mark{},
+		reflect.TypeFor[capabilityport.ClaudeProjection]():    claude{},
 		reflect.TypeFor[clientport.Timers]():                  timers{},
 		reflect.TypeFor[repoport.DocumentHistory]():           history{},
 		reflect.TypeFor[repoport.StopRestriction]():           stops{},
@@ -47,6 +49,13 @@ func Complete[D any](deps D) D {
 	}
 	return deps
 }
+
+// claude publishes nothing.
+type claude struct{}
+
+func (claude) Pause(context.Context, *document.Object)   {}
+func (claude) Refresh(context.Context, *document.Object) {}
+func (claude) Retire()                                   {}
 
 type mark struct{}
 

@@ -357,6 +357,10 @@ nothing and is a failed check for the owner.
 - `app/capabilities/settings` owns one change: rule, invalidations, refusal,
   withdrawal, write, readback, publication. Edit delivery and the drain call it
   in process.
+- `app/capabilities/claude` publishes what a [local Claude](claude.md) may do
+  with the adopted document. The writer alone drives it, inside its turn: it
+  pauses the projection before a save or an adoption, refreshes it before the
+  turn ends and retires it when it is lost or its runtime retires.
 
 The writer's withdrawal does not cross an admission under way: an admission
 starts from a withdrawn fence, so nothing is served while it runs. While the

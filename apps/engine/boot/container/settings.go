@@ -3,7 +3,6 @@ package container
 import (
 	"context"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -138,7 +137,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks := taskReaders()
 	area.writer = settingscap.New(complete(settingscap.Deps{
-		Claude:    settingscap.NewClaude(area.launch.OwnerID, heldStore(r.computer().ingress.held), &atomic.Pointer[settingscap.Choices]{}),
+		Claude:    r.computer().projection,
 		Documents: files,
 		Held:      files.Held(),
 		Timers:    systemclock.System{},
