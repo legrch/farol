@@ -2633,8 +2633,9 @@ function operationReports(file, zone, tokens, parsed, report) {
     }
   for (const { name, at } of typeSpecs(tokens)) {
     if (!/^\p{Lu}/u.test(name)) continue;
-    // A result that says nothing is the error alone.
-    const open = afterTypeParameters(tokens, at + 1);
+    // A result that says nothing is the error alone. An alias says no more.
+    let open = afterTypeParameters(tokens, at + 1);
+    if (tokens[open]?.value === "=") open++;
     if (
       (zone.layer === "app" || inPorts(file)) &&
       name.endsWith("Result") &&

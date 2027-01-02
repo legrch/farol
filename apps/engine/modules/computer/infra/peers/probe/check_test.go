@@ -92,12 +92,12 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 				SHA256:        "x",
 			},
 		}) {
-		t.Fatalf("%+v %+v %v, asked %+v", checked.Found, checked.Refused, err, said.asked)
+		t.Fatalf("%+v %v, asked %+v", checked, err, said.asked)
 	}
 	said.answer.Refused = nil
 	said.answer.Found.Message = &probepeer.Control{Kind: "m"}
 	if checked, err := (Client{Task: said}).Check(t.Context(), pick); err != nil || checked.Refused != nil || checked.Found.Controls.Message == nil || checked.Found.Controls.Message.Kind != "m" {
-		t.Fatal(checked.Found, checked.Refused, err)
+		t.Fatal(checked, err)
 	}
 }
 

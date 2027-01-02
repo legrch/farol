@@ -16,7 +16,7 @@ type auditQuery struct {
 }
 
 // ProcessEnd is how one process of this lifetime ended, for the operations log.
-// It answers false for an end this owner has not observed.
+// It answers nil for an end this owner has not observed.
 func (r *Capability) ProcessEnd(ctx context.Context, reference audit.Reference) *audit.Fact {
 	if r.d.Lifetime.Err() != nil {
 		return nil

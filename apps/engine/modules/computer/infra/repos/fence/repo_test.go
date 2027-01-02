@@ -63,7 +63,7 @@ func TestAnAbsentDirectoryHasNoEntries(t *testing.T) {
 	files := fixture(t)
 	entries, err := files.Entries()
 	if err != nil || entries.Present || len(entries.Names) != 0 {
-		t.Fatal(entries.Names, entries.Present, err)
+		t.Fatal(entries, err)
 	}
 	if removed, err := files.Remove("x"); removed || err != nil {
 		t.Fatal(removed, err)
@@ -83,7 +83,7 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	put(t, filepath.Join(files.directory, "a"), "", 0o644)
 	entries, err := files.Entries()
 	if err != nil || !entries.Present || !slices.Equal(entries.Names, []string{"a", "b"}) {
-		t.Fatal(entries.Names, entries.Present, err)
+		t.Fatal(entries, err)
 	}
 	if err := files.Private("a"); !errors.Is(err, domain.ErrFenceLock) {
 		t.Fatal(err)

@@ -95,7 +95,7 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 		t.Fatal(err)
 	}
 	if entries, err := store.Entries(); err != nil || len(entries.Names) != 0 {
-		t.Fatal(entries.Names, err)
+		t.Fatal(entries, err)
 	}
 	if err := os.Remove(left); err != nil {
 		t.Fatal(err)

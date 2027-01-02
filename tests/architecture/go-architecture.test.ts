@@ -4335,7 +4335,7 @@ func (f *Failure) Error() string { return f.Code }
         "apps/engine/modules/chat/app/services/turn/close.go": empty,
         "apps/engine/modules/chat/app/capabilities/turn/close.go": empty,
         "apps/engine/modules/chat/app/ports/capability/turn.go":
-          "package capability\ntype CloseResult struct {\n}\ntype ReadResult[T any] struct{ Value T }\n",
+          "package capability\ntype CloseResult struct {\n}\ntype ReadResult[T any] struct{ Value T }\ntype StopResult = struct{}\n",
         "apps/engine/modules/chat/domain/turn/turn.go": empty,
       },
       "GO_OPERATION_SHAPE",
@@ -4344,12 +4344,13 @@ func (f *Failure) Error() string { return f.Code }
       found.map(({ file, detail }) => [file.split("/app/")[1], detail]),
     ).toEqual(
       [
-        "capabilities/turn/close.go",
-        "ports/capability/turn.go",
-        "services/turn/close.go",
-      ].map((file) => [
+        ["capabilities/turn/close.go", "CloseResult"],
+        ["ports/capability/turn.go", "CloseResult"],
+        ["ports/capability/turn.go", "StopResult"],
+        ["services/turn/close.go", "CloseResult"],
+      ].map(([file, name]) => [
         file,
-        "CloseResult has no field: return only the error",
+        `${name} has no field: return only the error`,
       ]),
     );
   });

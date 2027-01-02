@@ -261,7 +261,7 @@ func TestALateCheckOverALostWriterHoldsNothing(t *testing.T) {
 		outcome(t, change(t, s, clearCodex), Done, "")
 		s.lose()
 		if got, err := late.Apply(asOwner(t.Context())); err != nil || got.Status == connector.RecordDone {
-			t.Fatal(name, got.Status, err)
+			t.Fatal(name, got, err)
 		}
 		next, _ := started(t, w)
 		next.Publish(t.Context(), Left{})
