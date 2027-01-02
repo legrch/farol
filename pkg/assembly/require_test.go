@@ -31,6 +31,7 @@ type inputs struct {
 	Rows   []string
 	Secret []byte
 	Index  map[string]int
+	Slots  chan struct{}
 	hidden *Part
 }
 
@@ -42,6 +43,7 @@ func TestCompleteReturnsInputsThatAreAllSet(t *testing.T) {
 		Rows:   []string{},
 		Secret: []byte{1},
 		Index:  map[string]int{},
+		Slots:  make(chan struct{}),
 	}
 	if got := Complete(set); got.Record != set.Record || got.Reader != set.Reader {
 		t.Fatal(got)
@@ -49,7 +51,7 @@ func TestCompleteReturnsInputsThatAreAllSet(t *testing.T) {
 }
 
 func TestCompleteNamesEveryAbsentInput(t *testing.T) {
-	want := "github.com/legrch/farol/pkg/assembly: missing Reader, Clock, Record, Rows, Secret, Index"
+	want := "github.com/legrch/farol/pkg/assembly: missing Reader, Clock, Record, Rows, Secret, Index, Slots"
 	if got := recovered(func() { Complete(inputs{Secret: []byte{}}) }); got != want {
 		t.Fatalf("panic = %v, want %q", got, want)
 	}

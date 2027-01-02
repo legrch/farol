@@ -127,6 +127,58 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	}
 }
 
+// A root that misses an input is a mistake in the assembly: it stops the
+// container, which names the owner and the input.
+func TestOwnerWithoutAnInputStopsTheAssembly(t *testing.T) {
+	var unset *ownerClock
+	for name, row := range map[string]struct {
+		missing string
+		edit    func(*ownerInputs)
+	}{
+		"identity": {
+			missing: "mutation: missing Identity",
+			edit:    func(d *ownerInputs) { d.Identity = nil },
+		},
+		"renew": {
+			missing: "mutation: missing Renew",
+			edit:    func(d *ownerInputs) { d.Renew = nil },
+		},
+		"authority": {
+			missing: "mutation: missing Authority",
+			edit:    func(d *ownerInputs) { d.Authority = nil },
+		},
+		"clock": {
+			missing: "mutation: missing Clock",
+			edit:    func(d *ownerInputs) { d.Clock = nil },
+		},
+		"fallback": {
+			missing: "mutation: missing Fallback",
+			edit:    func(d *ownerInputs) { d.Fallback = nil },
+		},
+		"fallback as a nil pointer": {
+			missing: "mutation: missing Fallback",
+			edit:    func(d *ownerInputs) { d.Fallback = unset },
+		},
+		"claim": {
+			missing: "owner: missing Claim",
+			edit:    func(d *ownerInputs) { d.Claim = nil },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := ownerDependencies(t)
+			row.edit(&d)
+			defer func() {
+				want := "computer/app/capabilities/" + row.missing
+				if got := recover(); got != want {
+					t.Fatalf("panic = %v, want %q", got, want)
+				}
+			}()
+			owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
+			t.Error("an incomplete root was assembled", owner, err)
+		})
+	}
+}
+
 // A runtime without a mutation owner is a nil owner: every surface is the zero
 // one, which refuses, and retirement has nothing to do.
 func TestAbsentOwnerHasNoSurface(t *testing.T) {
