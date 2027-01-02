@@ -82,7 +82,7 @@ func (r *container) ending() *drain.Capability {
 		Mutations: drain.Mutations{Retire: func(context.Context) error { return computers.mutations.Retire() }},
 		Connector: drain.Connector{Shutdown: func(context.Context) error {
 			return desktoplifetime.Owned(computers.shared, func(c *ConnectorParts) error {
-				return c.Close(computers.chatGPT)
+				return c.Close(computers.chatGPT, computers.local)
 			})()
 		}},
 		Chat: drain.Chat{

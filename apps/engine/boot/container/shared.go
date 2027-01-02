@@ -35,15 +35,14 @@ import (
 	"github.com/legrch/farol/pkg/socket"
 )
 
-// launchOwners are the owners of one launch root: the one fence, which the
-// context owner raises and every member's call is admitted by, and the one
-// lifetime.
+// Both memberships share the execution fence raised by the context owner.
+// The desktop prepares and stops only the primary lifetime.
 type launchOwners struct {
 	fence    *fence.Capability
 	lifetime *lifecyclecap.Capability
 	// root is the lifetime as the members ask it; a launch without a state
 	// directory has none.
-	root capability.LaunchRoot
+	root, local capability.LaunchRoot
 }
 
 func newExecutionFence(directory string) (*fence.Capability, error) {
@@ -59,15 +58,32 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	markers, err := lifecyclerepo.New(lifecyclerepo.Root(directory))
+	primary, local, err := ConnectorLifetimes(directory, gate)
 	if err != nil {
 		return launchOwners{}, err
 	}
-	lifetime, err := lifecyclecap.New(markers, gate)
+	return launchOwners{fence: gate, lifetime: primary, root: primary, local: local}, nil
+}
+
+// ConnectorLifetimes binds independent marker stores under one execution fence.
+func ConnectorLifetimes(directory string, gate *fence.Capability) (*lifecyclecap.Capability, *lifecyclecap.Capability, error) {
+	primary, err := connectorLifetime(lifecyclerepo.Root(directory), gate)
 	if err != nil {
-		return launchOwners{}, err
+		return nil, nil, err
 	}
-	return launchOwners{gate, lifetime, lifetime}, nil
+	local, err := connectorLifetime(lifecyclerepo.LocalRoot(directory), gate)
+	if err != nil {
+		return nil, nil, err
+	}
+	return primary, local, nil
+}
+
+func connectorLifetime(root string, gate *fence.Capability) (*lifecyclecap.Capability, error) {
+	markers, err := lifecyclerepo.New(root)
+	if err != nil {
+		return nil, err
+	}
+	return lifecyclecap.New(markers, gate)
 }
 
 func (r *container) openLaunchRoot(directory string) (err error) {
@@ -81,12 +97,12 @@ func (l launchOwners) fences(string) (chatport.ContextFences, error) {
 	return fencepeer.New(fenceapi.New(l.fence)), nil
 }
 
-// members admits the connections of the connector to the launch root. A launch
+// ConnectorMembers admits connections to one slot under the shared fence. A launch
 // without a state directory has the owners of no root, which admit none.
-func (l launchOwners) members() socket.Sessions {
+func ConnectorMembers(root capability.LaunchRoot, gate *fence.Capability) socket.Sessions {
 	return lifecyclerpc.Sessions(func() *lifecycle.Service {
 		return lifecycle.New(lifecycle.Deps{
-			Gate: &sync.Mutex{}, Root: l.root, Fence: l.fence, Timers: systemclock.System{}})
+			Gate: &sync.Mutex{}, Root: root, Fence: gate, Timers: systemclock.System{}})
 	}, MemberCalls)
 }
 

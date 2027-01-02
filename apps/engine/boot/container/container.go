@@ -38,6 +38,7 @@ func (r *container) required(launch computerlaunch.Launch[*tasklaunch.Read, *she
 		assembly.Part{Name: "a conversation registry", Present: r.chat().conversations != nil},
 		assembly.Part{Name: "a Computer ingress", Present: r.computer().ingress != nil},
 		assembly.Part{Name: "a connector", Present: r.computer().chatGPT != nil},
+		assembly.Part{Name: "a local connector", Present: r.computer().local != nil},
 		assembly.Part{Name: "a ChatGPT tab registry", Present: r.chat().tabs != nil},
 		assembly.Part{Name: "a fresh session", Present: r.fresh != nil, Optional: !needs.Session},
 		assembly.Part{Name: "a settings writer", Present: r.computer().settings != nil, Optional: !needs.State},
