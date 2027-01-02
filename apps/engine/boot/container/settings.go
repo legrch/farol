@@ -33,6 +33,7 @@ import (
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lease"
+	lockclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lock"
 	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	computerprobepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -61,7 +62,7 @@ import (
 // operationsLog is the log of this launch's state directory, with the reading
 // of process ends over it.
 func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.ProcessEnds) *operationscap.Capability {
-	parts := auditcap.Deps{
+	log := auditcap.New(complete(auditcap.Deps{
 		Repository:  auditrepo.New(auditrepo.Folder(a.launch.StateDirectory), audit.Kept, time.Now),
 		Ends:        ends,
 		Clock:       accessrepo.Clock{},
@@ -69,9 +70,9 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.Proc
 		Generation:  a.generation,
 		Gate:        &sync.Mutex{},
 		Interrupted: a.owned.computer(),
-	}
+	}))
 	return operationscap.New(lifetime, complete(operationscap.Deps{
-		Log:    auditcap.New(complete(parts)),
+		Log:    log,
 		Timers: systemclock.System{},
 		Gate:   &sync.Mutex{},
 		Now:    time.Now,
@@ -310,13 +311,13 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 		Slot:      r.computer().slot,
 		Authority: &r.computer().reserving,
 	}))
-	owners.commands = foldersvc.New(foldersvc.Deps{
+	owners.commands = foldersvc.New(complete(foldersvc.Deps{
 		Records: records,
-		Edits:   r.computer().settingsDelivery,
+		Edits:   deliverycap.Edits(r.computer().settingsDelivery),
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.New(directory),
 		Deadlines: systemclock.System{},
-	})
+	}))
 	area.launch.Model(func(build, home string) {
 		target := config.Path(build, home, directory)
 		r.task().modelRollback = modelsvc.New(configrepo.Open(target))
@@ -341,15 +342,20 @@ func SettingsDocuments(held accessrepo.Root, root *publicationcap.Capability, so
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
 func SettingsMutations(held accessrepo.Root, root *publicationcap.Capability, claimSet *claimcap.Capability, writes capabilityport.MutationOwners) (*ownercap.Capability, error) {
-	return WriteOwner(mutationcap.Deps{
+	// A root that was never opened is refused before its parts are checked.
+	if err := requireClaims(claimSet); err != nil {
+		return nil, err
+	}
+	return WriteOwner(complete(mutationcap.Deps{
 		ID:        mutationcap.RootOf(root),
 		Identity:  held,
 		Renew:     root,
 		Authority: root,
 		Clock:     held,
 		Fallback:  accessrepo.Clock{},
+		Gate:      lockclient.Client{},
 		Writes:    writes,
-	}, held, claimSet)
+	}), held, claimSet)
 }
 
 // SettingsCalls is the settings document. claim spends an effect's operation ID in

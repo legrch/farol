@@ -28,6 +28,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	digestclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/digest"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	lockclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lock"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -169,6 +170,7 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 		Authority: root,
 		Clock:     computerfixture.Clock(func() clock.Clock { return nil }),
 		Fallback:  accessrepo.Clock{},
+		Gate:      lockclient.Client{},
 		Writes: capabilityport.MutationOwners{
 			Repository: records,
 			Native:     writer,

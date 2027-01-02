@@ -2,20 +2,27 @@
 package claude
 
 import (
+	"context"
+
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	claudesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/claude"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
-type Server struct {
-	service *claudesvc.Service
+type observer interface {
+	ObserveClaude(context.Context, claudesvc.ObserveClaudeQuery) (*claudesvc.ObserveClaudeResult, error)
 }
 
-func New(service *claudesvc.Service) *Server {
-	return &Server{service: service}
+type Server struct {
+	observer observer
+}
+
+func New(observer observer) *Server {
+	return &Server{observer: observer}
 }
 
 func (s *Server) Register(server *connect.Server) {

@@ -139,14 +139,13 @@ func run(t *testing.T, child clientport.Desktop, u *updater) (*RunDesktopResult,
 	u.start = time.Now()
 	s := New(Deps{
 		Clock:   wall{},
-		Desktop: child,
 		Updater: u,
 		Installed: update.Release{
 			Version: "1.0.0",
 			Build:   "1",
 		},
 		Timers: wall{},
-	})
+	}, child)
 	return s.RunDesktop(t.Context())
 }
 
@@ -237,4 +236,24 @@ func TestOrders(t *testing.T) {
 func (wall) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	timer := time.NewTimer(d)
 	return timer.C, timer.Stop
+}
+
+var _ clientport.Updater = NoUpdates{}
+
+func TestNoUpdatesEnablesNothingAndStagesNothing(t *testing.T) {
+	updater := NoUpdates{}
+	if place := updater.Place(); place != (update.Place{}) || update.Enabled(place) {
+		t.Fatal("updates enabled", place)
+	}
+	staged, err := updater.Check(context.Background(), func(update.Release) bool {
+		t.Fatal("a release was offered")
+		return true
+	})
+	if staged || err != nil {
+		t.Fatal("staged", staged, err)
+	}
+	if err := updater.Install(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	updater.Discard()
 }

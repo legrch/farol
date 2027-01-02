@@ -34,7 +34,7 @@ func (r *Service) ReadAnswer(ctx context.Context, q ReadAnswerQuery) (*ReadAnswe
 		return nil, domain.ErrHandoffRefused
 	}
 	var match *repoport.HistoryMatch
-	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repoport.HandoffHistoryStore) (err error) {
+	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repoport.HandoffHistories) (err error) {
 		match, err = history.FindHistory(ctx, repoport.FindHistoryParams{
 			Anchor:  r.deps.Origin.Anchor(),
 			OwnerID: scope.OwnerID,

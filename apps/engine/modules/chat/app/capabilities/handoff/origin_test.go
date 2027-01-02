@@ -25,9 +25,9 @@ func TestOriginReadsOnlyAfterTheAdmissionTheCheckAndTheKnownHead(t *testing.T) {
 		t.Fatal("an absent origin has an anchor")
 	}
 	reads := 0
-	read := func(store repoport.HandoffHistoryStore) error {
+	read := func(store repoport.HandoffHistories) error {
 		reads++
-		if store != repoport.HandoffHistoryStore(m) || m.guard.TryLock() {
+		if store != repoport.HandoffHistories(m) || m.guard.TryLock() {
 			t.Fatal("read outside the guard or of another store")
 		}
 		return nil

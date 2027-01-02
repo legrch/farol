@@ -149,6 +149,9 @@ func opened(t *testing.T, d Deps[methods]) (*Capability[methods], *opening, conn
 		Parts:     o,
 		Journal:   c,
 		Observer:  o,
+
+		OriginalStop:  sessioncap.NoOriginalStop{},
+		Confirmations: sessioncap.NoConfirmations{},
 	})
 	if err != nil {
 		t.Fatal(err)

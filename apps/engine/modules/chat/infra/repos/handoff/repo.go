@@ -128,9 +128,9 @@ type holder struct {
 	provisional *preparation
 }
 
-var _ repoport.HandoffStore = (*Repo)(nil)
+var _ repoport.Handoffs = (*Repo)(nil)
 
-var _ repoport.HandoffHistoryStore = (*Repo)(nil)
+var _ repoport.HandoffHistories = (*Repo)(nil)
 
 func New(ctx context.Context, roots Roots) (*Repo, error) {
 	if ctx == nil || ctx.Err() != nil {

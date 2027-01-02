@@ -34,7 +34,7 @@ func (o *Origin) Anchor() repoport.HistoryAnchor {
 // first, then the owner's own check and the known head, and only then the read.
 // A nil read only checks. A later publication invalidates this origin even if
 // an incorrectly composed authority stays active.
-func (o *Origin) WithCurrent(ctx context.Context, admitted func() error, read func(repoport.HandoffHistoryStore) error) error {
+func (o *Origin) WithCurrent(ctx context.Context, admitted func() error, read func(repoport.HandoffHistories) error) error {
 	s := o.owner
 	s.guard.Lock()
 	defer s.guard.Unlock()

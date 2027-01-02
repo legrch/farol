@@ -28,8 +28,8 @@ var (
 	ErrSavedConversationCorrupt = errors.New("CHATGPT_CONVERSATION_STATE_CORRUPT")
 )
 
-// SavedConversationStore keeps the one saved conversation of a profile.
-type SavedConversationStore interface {
+// SavedConversations keeps the one saved conversation of a profile.
+type SavedConversations interface {
 	// An empty profile has no saved conversation and no error. It never changes the
 	// record.
 	FindSavedConversation(context.Context) (*conversation.Record, error)

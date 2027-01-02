@@ -17,12 +17,12 @@ import (
 // Capability is the one owner of the handoff record of this start.
 type Capability struct {
 	guard     owner.Gate
-	store     repoport.HandoffStore
+	store     repoport.Handoffs
 	uncertain bool
 	knownHead [32]byte
 }
 
-func New(store repoport.HandoffStore) (*Capability, error) {
+func New(store repoport.Handoffs) (*Capability, error) {
 	if store == nil {
 		return nil, domain.ErrHandoffInvalid
 	}

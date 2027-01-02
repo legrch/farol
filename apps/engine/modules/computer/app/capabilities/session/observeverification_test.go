@@ -211,7 +211,6 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 		{"closing", func(c *checkHarness) SlotHandle { c.slot().closing = true; return c.slot() }},
 		{"startup uncertain", func(c *checkHarness) SlotHandle { c.slot().startupUncertain = true; return nil }},
 		{"other binding", func(c *checkHarness) SlotHandle { c.binding.RuntimeID = "other"; return c.slot() }},
-		{"no verifier", func(c *checkHarness) SlotHandle { c.service.verifier = nil; return c.slot() }},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t)

@@ -7,23 +7,27 @@ import (
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
-	versionssvc "github.com/legrch/farol/apps/engine/modules/release/app/services/versions"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/versions"
 )
 
 // wait is how long the engine runs before the old versions are removed.
 const wait = 2 * time.Minute
 
+// remover removes the old versions that a profile keeps.
+type remover interface {
+	RemoveOld(context.Context) error
+}
+
 // Job removes the old versions once.
 type Job struct {
-	service *versionssvc.Service
+	remover remover
 	timers  clientport.Timers
 }
 
-// New returns the job over service.
-func New(service *versionssvc.Service, timers clientport.Timers) *Job {
+// New returns the job over remover.
+func New(remover remover, timers clientport.Timers) *Job {
 	return &Job{
-		service: service,
+		remover: remover,
 		timers:  timers,
 	}
 }
@@ -40,7 +44,7 @@ func (j *Job) Run(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return j.service.RemoveOld(ctx)
+	return j.remover.RemoveOld(ctx)
 }
 
 // Running is a job on a goroutine of its own.

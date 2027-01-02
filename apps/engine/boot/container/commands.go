@@ -2,7 +2,6 @@ package container
 
 import (
 	"os"
-	"path/filepath"
 	"time"
 
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
@@ -24,9 +23,9 @@ import (
 	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	clauderepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/claude"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
-	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	supervisesvc "github.com/legrch/farol/apps/engine/modules/release/app/services/supervise"
 	launchercli "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	desktopclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/desktop"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -41,11 +40,15 @@ func ChatInspection(buildID string) inspectioncli.Deps {
 		BuildID:   buildID,
 		Now:       time.Now,
 	}))
-	dependencies := inspectioncli.Deps{Now: time.Now}
-	inspectioncli.Bind(&dependencies, func(reply func(recovery.Acknowledgement) error) inspectionsvc.Recorder {
+	var bound inspectioncli.Deps
+	inspectioncli.Bind(&bound, func(reply func(recovery.Acknowledgement) error) inspectionsvc.Recorder {
 		return inspectionsvc.For(service, reply)
 	})
-	return dependencies
+	return complete(inspectioncli.Deps{
+		Record:       bound.Record,
+		Confirmation: inspectioncli.Inherited,
+		Now:          time.Now,
+	})
 }
 
 // SupportReport is the role of the one-shot report, for a computer whose core
@@ -57,7 +60,7 @@ func SupportReport() evidencecli.Deps {
 		Files:    evidencerepo.Repo{},
 		Timers:   systemclock.System{},
 	}))
-	return evidencecli.Deps{Export: evidencerpc.Export(publisher)}
+	return complete(evidencecli.Deps{Export: evidencerpc.Export(publisher)})
 }
 
 // ComputerHost is the service of an engine without a desktop, which starts this
@@ -73,7 +76,7 @@ func ComputerHost(buildID string) *runsvc.Service {
 
 // ComputerServer is the role of the command that serves the Computer tools to a
 // client of the Model Context Protocol.
-func ComputerServer() (*dispatchcap.Capability, error) {
+func ComputerServer() *dispatchcap.Capability {
 	clock, ids := systemclock.System{}, connectorclient.IDs{}
 	logs := logcap.New(complete(logcap.Deps{
 		IDs:       ids,
@@ -89,24 +92,15 @@ func ComputerServer() (*dispatchcap.Capability, error) {
 		Clock:  clock,
 		Logs:   logs,
 	}))
-	deps := dispatchcap.Deps{
+	current, root := clauderepo.Installed()
+	return dispatchcap.New(complete(dispatchcap.Deps{
 		Entry:     connectorclient.Entry{Timers: clock},
 		Tools:     tools,
 		Timers:    clock,
 		Deadlines: systemclock.System{},
-	}
-	// Only the installed app serves a local profile. Dev and Preview have none yet.
-	config, err := os.UserConfigDir()
-	if err != nil {
-		return dispatchcap.New(deps)
-	}
-	state := filepath.Join(config, "io.github.legrch.farol", "farol-state")
-	current, err := clauderepo.New(state)
-	if err != nil {
-		return dispatchcap.New(deps)
-	}
-	deps.Current, deps.Root = current, lifecyclerepo.LocalRoot(state)
-	return dispatchcap.New(deps)
+		Current:   current,
+		Root:      root,
+	}))
 }
 
 // ComputerProfiles is the service that opens the profile of a launch.
@@ -118,8 +112,15 @@ func ComputerProfiles() *profilesvc.Service {
 }
 
 func ReleaseLauncher() launchercli.Deps {
-	return launchercli.Deps{
+	return complete(launchercli.Deps{
 		Executable: os.Executable,
 		Launch:     desktopclient.Run,
-	}
+		Tell:       desktopclient.TellNobody,
+		Loop:       desktopclient.Loop,
+		Supervision: complete(supervisesvc.Deps{
+			Updater: supervisesvc.NoUpdates{},
+			Clock:   systemclock.System{},
+			Timers:  systemclock.System{},
+		}),
+	})
 }

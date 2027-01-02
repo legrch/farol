@@ -39,13 +39,13 @@ type HistoryPage struct {
 	Entries []HistoryMatch
 }
 
-// HandoffHistoryStore is read-only lookup on the EXISTING handoff chain, not a
+// HandoffHistories is read-only lookup on the EXISTING handoff chain, not a
 // second index or engine. The current head must exactly equal Anchor and remain
 // SUCCESSOR_CONSUMED. Only consumed ancestors may yield completed results.
 // A later empty cycle preserves earlier ancestors without copying old turns
 // into the new live registry. A missing match returns nil without error; malformed, incomplete,
 // ambiguous, crossed, late or unknown reads return an error and no data.
-type HandoffHistoryStore interface {
+type HandoffHistories interface {
 	ReadHistoryPage(context.Context, ReadHistoryPageParams) (*HistoryPage, error)
 	FindHistory(context.Context, FindHistoryParams) (*HistoryMatch, error)
 }

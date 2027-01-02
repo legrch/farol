@@ -2,7 +2,6 @@ package dispatch
 
 import (
 	"context"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -158,15 +157,12 @@ func opening(t *testing.T, fails string) (*entry, *fake.Timers, *Capability) {
 		},
 	}
 	timers := &fake.Timers{}
-	opener, err := New(Deps{
+	opener := New(Deps{
 		Entry:     members{e},
 		Tools:     tools{e},
 		Timers:    timers,
 		Deadlines: systemclock.System{},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return e, timers, opener
 }
 
@@ -269,18 +265,18 @@ func pass(session *Session, e *entry, w *work, before func(*Call)) string {
 	return run(call)
 }
 
-func TestNewRequiresEveryDependency(t *testing.T) {
-	_, _, opener := opening(t, "")
-	for name, omit := range map[string]func(*Deps){
-		"Entry":     func(d *Deps) { d.Entry = nil },
-		"Tools":     func(d *Deps) { d.Tools = nil },
-		"Timers":    func(d *Deps) { d.Timers = nil },
-		"Deadlines": func(d *Deps) { d.Deadlines = nil },
-	} {
-		deps := opener.dependencies
-		omit(&deps)
-		if got, err := New(deps); got != nil || err == nil || !strings.Contains(err.Error(), name) {
-			t.Errorf("missing %s: %v, %v", name, got, err)
-		}
+// New asks nothing of its parts: each is first used by a session.
+func TestNewIsInert(t *testing.T) {
+	var members struct {
+		clientport.MemberEntry
+	}
+	var listed struct {
+		capabilityport.ToolEntry
+	}
+	if New(Deps{
+		Entry: members,
+		Tools: listed,
+	}) == nil {
+		t.Fatal("no capability")
 	}
 }

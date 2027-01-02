@@ -91,19 +91,19 @@ func (q qualified) Roots() (*clientport.RootsResult, error) {
 
 func (q qualified) Close() error { return q.h.record("profile close") }
 
-type handoffStore struct {
-	repoport.HandoffStore
+type handoffs struct {
+	repoport.Handoffs
 	h *harness
 }
 
-func (s handoffStore) FenceHandoffs(context.Context) error { return s.h.record("fence") }
-func (s handoffStore) Close() error                        { return s.h.record("store close") }
+func (s handoffs) FenceHandoffs(context.Context) error { return s.h.record("fence") }
+func (s handoffs) Close() error                        { return s.h.record("store close") }
 
-func (h *harness) OpenHandoffs(context.Context, repoport.OpenHandoffsParams) (repoport.RecoveryHandoffStore, error) {
+func (h *harness) OpenHandoffs(context.Context, repoport.OpenHandoffsParams) (repoport.RecoveryHandoffs, error) {
 	if err := h.record("store"); err != nil {
 		return nil, err
 	}
-	return handoffStore{h: h}, nil
+	return handoffs{h: h}, nil
 }
 
 // Recorders.
@@ -111,7 +111,7 @@ type recorder struct {
 	h *harness
 }
 
-func (h *harness) Open(repoport.HandoffStore) (capabilityport.HandoffRecorder, error) {
+func (h *harness) Open(repoport.Handoffs) (capabilityport.HandoffRecorder, error) {
 	if err := h.record("recorder"); err != nil {
 		return nil, err
 	}

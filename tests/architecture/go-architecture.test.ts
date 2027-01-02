@@ -146,6 +146,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/release/infra/clients/desktop",
       "apps/engine/modules/release/infra/clients/sparkle",
       "apps/engine/modules/release/app/services/supervise",
+      "pkg/assembly",
       "pkg/clock",
     ];
     expect(
@@ -224,6 +225,56 @@ describe("the executable root Go architecture boundary", () => {
     denied(
       edge("pkg/server", "apps/engine/boot/container"),
       "GO_KIT_DEPENDENCY",
+    );
+  });
+  it("makes boot write every Deps inside complete", () => {
+    const file = "apps/engine/boot/container/chat.go";
+    const built = (source: string) =>
+      check({
+        [file]: `package container\n${source}\n`,
+      }).report.violations.filter(({ code }) => code === "GO_UNCHECKED_PARTS");
+    const wire = (body: string) => built(`func wire() {\n${body}\n}`);
+    for (const refused of [
+      "chat.New(chat.Deps{Gate: gate})",
+      "chat.NewEmpty(scope, &chat.Deps{})",
+      "chat.New[Parts](chat.Deps[Parts]{})",
+      "chat.New(wrap(chat.Deps{}))",
+      "chat.New(other.complete(chat.Deps{}))",
+      "outer.New(complete(outer.Deps{Log: inner.Deps{}}))",
+      "return chat.Deps{}",
+      "return &chat.Deps[Parts]{}",
+      "return []chat.Deps{{}}",
+      "Write(chat.Deps{})",
+      "deps := chat.Deps{}\nchat.New(deps)",
+      "deps := chat.Deps{}\nBind(&deps)\nreturn complete(deps)",
+      "var deps = chat.Deps{}\ndeps.Gate = gate\nreturn deps",
+      "deps := chat.Deps{}\nchat.New(other.deps, deps.Gate)",
+      "deps := chat.Deps{}\nchat.New(complete(deps))",
+      "deps := chat.Deps{}\nif ok {\nreturn chat.New(complete(deps))\n}\nreturn chat.New(deps)",
+      "chat.New(complete(&chat.Deps{}))",
+      "return assembly.Complete(&chat.Deps{})",
+    ])
+      expect(wire(refused), refused).toEqual([
+        expect.objectContaining({ file }),
+      ]);
+    expect(built("var shared = chat.Deps{}")).toHaveLength(1);
+    for (const accepted of [
+      "chat.New(complete(chat.Deps{Gate: gate}))",
+      "chat.New(ctx, assembly.Complete(chat.Deps[Parts]{}), slot)",
+      "return complete(outer.Deps{Log: complete(inner.Deps{})})",
+      "deps := complete(chat.Deps{})\nchat.New(deps)",
+      "// chat.New(chat.Deps{})",
+      'log("chat.New(chat.Deps{})")',
+    ])
+      expect(wire(accepted), accepted).toEqual([]);
+    expect(built("func Role() chat.Deps {\n}")).toEqual([]);
+    expect(built("func Role() (int, *chat.Deps) {\n}")).toEqual([]);
+    const literal = "package fixture\nfunc wire() { chat.New(chat.Deps{}) }\n";
+    expect(
+      check({ "apps/engine/modules/chat/app/services/turn/create.go": literal })
+        .report.violations,
+    ).not.toContainEqual(
+      expect.objectContaining({ code: "GO_UNCHECKED_PARTS" }),
     );
   });
   it("checks a representative K0 root without needing Go installed", () => {

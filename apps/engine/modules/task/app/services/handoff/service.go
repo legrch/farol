@@ -20,8 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Deps are what one engine run composes the handoff's service from, and
-// the slot that it serves.
+// Deps are what one engine run composes the handoff's service from.
 type Deps struct {
 	// Rights select methods for this launch. The live slot authorizes each call.
 	Rights task.HandoffRights
@@ -33,14 +32,6 @@ type Deps struct {
 	Revisions clientport.Revisions
 	Clock     clock.Clock
 	Deadlines clock.Deadlines
-	// Slot is the connector slot that is served.
-	Slot capabilityport.HandoffSlot
-}
-
-// For is d serving slot.
-func (d Deps) For(slot capabilityport.HandoffSlot) Deps {
-	d.Slot = slot
-	return d
 }
 
 // Service are the operations as the participant of one connector slot asks for
@@ -49,15 +40,20 @@ func (d Deps) For(slot capabilityport.HandoffSlot) Deps {
 // is its own.
 type Service struct {
 	d Deps
+	// slot is the connector slot that is served.
+	slot capabilityport.HandoffSlot
 }
 
-// New is nil without the right to see, and over a slot that lacks a part.
-func New(d Deps) *Service {
-	if !d.Rights.See || d.Run == nil || d.Grants == nil || d.Budget == nil || d.Revisions == nil || d.Clock == nil || d.Deadlines == nil ||
-		!d.Slot.Client.Valid() || d.Slot.Access == nil {
+// New serves slot. It is nil without the right to see, as of a run without
+// coding tasks, and over a slot that lacks a part.
+func New(d Deps, slot capabilityport.HandoffSlot) *Service {
+	if !d.Rights.See || !slot.Client.Valid() || slot.Access == nil {
 		return nil
 	}
-	return &Service{d: d}
+	return &Service{
+		d:    d,
+		slot: slot,
+	}
 }
 
 // Rights select the methods that are served: none by a nil service. See serves
@@ -113,7 +109,7 @@ func seen[Out any](ctx context.Context, s *Service, ask operation[Out]) (*Out, e
 	window := s.d.Budget.Execution(ctx)
 	reading, cancel := window.Context, window.Cancel
 	defer cancel()
-	return leased(reading, s, s.d.Slot.Access.LendRead, false, false, ask)
+	return leased(reading, s, s.slot.Access.LendRead, false, false, ask)
 }
 
 // changed admits only methods this launch serves. Only a stop may still be
@@ -135,10 +131,10 @@ func changed[Out any](ctx context.Context, s *Service, millis string, action tas
 	defer cancel()
 	// Reading the grant may make the scratch folder, which only a publication that
 	// still names a task may cause.
-	if s.d.Slot.Access.Published(ctx) != nil {
+	if s.slot.Access.Published(ctx) != nil {
 		return nil, domain.ErrUnavailable
 	}
-	return leased(ctx, s, s.d.Slot.Access.LendWrite, true, action != task.Cancel, ask)
+	return leased(ctx, s, s.slot.Access.LendWrite, true, action != task.Cancel, ask)
 }
 
 // leased runs one admitted call under a lease of its slot.
@@ -149,12 +145,12 @@ func leased[Out any](ctx context.Context, s *Service, lend func(context.Context)
 	}
 	// A Stop of the connector ends what is sent for it at once: the grant may still
 	// stand while the owner's change waits for this call to return.
-	stopped := s.d.Slot.Access.Stopped(ctx)
+	stopped := s.slot.Access.Stopped(ctx)
 	// Codex gets less than the lease, so that what it did can still be told.
 	bounded, release := s.d.Deadlines.WithDeadline(s.d.Budget.Until(ctx, lease.Deadline), lease.Deadline)
 	defer release()
 	granted := func(ctx context.Context) error {
-		if lease.Current(ctx) != nil || s.d.Slot.Access.Published(ctx) != nil {
+		if lease.Current(ctx) != nil || s.slot.Access.Published(ctx) != nil {
 			return domain.ErrUnavailable
 		}
 		return nil
@@ -184,9 +180,9 @@ func leased[Out any](ctx context.Context, s *Service, lend func(context.Context)
 		return nil, err
 	}
 	out, err := ask(bounded, call{parts, capabilityport.HandoffParty{
-		Client:  s.d.Slot.Client,
+		Client:  s.slot.Client,
 		Caller:  caller,
-		Project: s.d.Slot.Access,
+		Project: s.slot.Access,
 		Grants:  s.d.Grants,
 	}})
 	// A Stop alone withholds nothing here. The operation answered under it: a

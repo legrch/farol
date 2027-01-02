@@ -7,7 +7,6 @@ import (
 )
 
 type Deps struct {
-	Desktop   clientport.Desktop
 	Updater   clientport.Updater
 	Installed update.Release
 	Clock     clock.Clock
@@ -16,8 +15,13 @@ type Deps struct {
 
 type Service struct {
 	deps Deps
+	// desktop is the packaged child of one run of the launcher.
+	desktop clientport.Desktop
 }
 
-func New(deps Deps) *Service {
-	return &Service{deps: deps}
+func New(deps Deps, desktop clientport.Desktop) *Service {
+	return &Service{
+		deps:    deps,
+		desktop: desktop,
+	}
 }

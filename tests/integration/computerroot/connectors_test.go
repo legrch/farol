@@ -17,6 +17,7 @@ import (
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -123,7 +124,7 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		deps := container.SlotDeps(id, in.journal, nil, nil, nil, holding.Restriction(in.store), dial)
+		deps := container.SlotDeps(id, in.journal, nil, sessioncap.NoConfirmations{}, sessioncap.NoOriginalStop{}, holding.Restriction(in.store), dial)
 		slot, err := container.NewConnectorSlot(shared, deps)
 		if err != nil {
 			t.Fatal(err)
@@ -215,7 +216,7 @@ func TestLocalReconnectKeepsTheOtherSessionRenewalAndChild(t *testing.T) {
 	}
 	primary.mutations().dependencies.Repository = publisher
 	second := connectorComposition(t)
-	link, err := container.NewConnectorSlot(primary.ConnectorParts, container.SlotDeps(identity.ClaudeLocal, primary.Journal, nil, nil, nil, holding.Restriction(access), second.start))
+	link, err := container.NewConnectorSlot(primary.ConnectorParts, container.SlotDeps(identity.ClaudeLocal, primary.Journal, nil, sessioncap.NoConfirmations{}, sessioncap.NoOriginalStop{}, holding.Restriction(access), second.start))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +274,7 @@ func TestConnectorsSettleBothBeforeClosingTheLogOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ClaudeLocal, in.journal, nil, nil, nil, holding.Restriction(in.store), other.start))
+	second, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ClaudeLocal, in.journal, nil, sessioncap.NoConfirmations{}, sessioncap.NoOriginalStop{}, holding.Restriction(in.store), other.start))
 	if err != nil {
 		t.Fatal(err)
 	}

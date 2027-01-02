@@ -2628,6 +2628,58 @@ function bootReports(file, source, tokens, functions, dependencies, report) {
     report("GO_BOOT_LOGIC", file, kind, total);
 }
 
+// The brace that opens the literal x.Deps{ or x.Deps[...]{ whose package name
+// stands at k, and -1 where none does.
+function depsLiteral(tokens, k) {
+  if (
+    tokens[k]?.kind !== "identifier" ||
+    tokens[k + 1]?.value !== "." ||
+    tokens[k + 2]?.value !== "Deps"
+  )
+    return -1;
+  const at = tokens[k + 3]?.value === "[" ? closing(tokens, k + 3) + 1 : k + 3;
+  return tokens[at]?.value === "{" ? at : -1;
+}
+
+// The literal at k is the type of a result: a brace after it opens a body.
+function resultType(tokens, k) {
+  let j = k - 1;
+  while (["*", "[", "]"].includes(tokens[j]?.value)) j--;
+  return tokens[j]?.value === ")";
+}
+
+// Whether the value that starts at k is itself the argument of complete or
+// assembly.Complete. A pointer is not: they take the struct.
+function completeArgument(tokens, k) {
+  const j = k - 1;
+  if (tokens[j]?.value !== "(") return false;
+  if (tokens[j - 1]?.value === "complete") return tokens[j - 2]?.value !== ".";
+  return (
+    tokens[j - 1]?.value === "Complete" &&
+    tokens[j - 2]?.value === "." &&
+    tokens[j - 3]?.value === "assembly"
+  );
+}
+
+// Every Deps literal of boot stands in a call of complete.
+function partsReports(file, tokens, add) {
+  for (let k = 0; k < tokens.length; k++) {
+    const brace = depsLiteral(tokens, k);
+    if (
+      brace === -1 ||
+      tokens[k - 1]?.value === "." ||
+      resultType(tokens, k) ||
+      completeArgument(tokens, k)
+    )
+      continue;
+    add(
+      "GO_UNCHECKED_PARTS",
+      file,
+      `${tokens[k].value}.Deps is not the argument of complete`,
+    );
+  }
+}
+
 function receiverType(tokens, [start, end]) {
   const ids = [];
   for (let k = start; k < end; k++) {
@@ -2995,6 +3047,7 @@ const launcherImports = new Set([
   `${modulePath}/${engineRoot}/modules/release/infra/clients/desktop`,
   `${modulePath}/${engineRoot}/modules/release/infra/clients/sparkle`,
   `${modulePath}/${engineRoot}/modules/release/app/services/supervise`,
+  `${modulePath}/pkg/assembly`,
   `${modulePath}/pkg/clock`,
   commandTable,
 ]);
@@ -4519,7 +4572,7 @@ export function checkGoArchitecture(root, options = {}) {
           report,
         );
       }
-      if (zone.kind === "boot")
+      if (zone.kind === "boot") {
         bootReports(
           file,
           source,
@@ -4528,6 +4581,8 @@ export function checkGoArchitecture(root, options = {}) {
           dependencies,
           report,
         );
+        partsReports(file, parsed.tokens, add);
+      }
     }
     if (
       parsed.comments.some((comment) =>

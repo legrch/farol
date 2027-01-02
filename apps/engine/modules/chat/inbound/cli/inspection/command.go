@@ -35,8 +35,7 @@ type Confirmation interface {
 // Deps are what the command needs from its caller.
 type Deps struct {
 	Record Record
-	// Confirmation claims the terminal record's inherited confirmation
-	// channel; nil claims descriptor 3, which --receipt-fd names.
+	// Confirmation claims the terminal record's confirmation channel.
 	Confirmation func() (Confirmation, error)
 	// Now starts the command's deadline.
 	Now func() time.Time
@@ -47,11 +46,9 @@ func (d Deps) deadline(timeout time.Duration) (context.Context, context.CancelFu
 	return context.WithDeadline(context.Background(), d.Now().Add(timeout))
 }
 
-// confirmation claims the channel before the command opens anything else.
-func (d Deps) confirmation() (Confirmation, error) {
-	if d.Confirmation != nil {
-		return d.Confirmation()
-	}
+// Inherited claims the confirmation channel this process inherited on
+// descriptor 3, which --receipt-fd names.
+func Inherited() (Confirmation, error) {
 	held, err := pipe.Claim(receiptDescriptor, "farol-terminal-receipt")
 	if err != nil {
 		return nil, err

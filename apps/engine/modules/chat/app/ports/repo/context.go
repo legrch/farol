@@ -7,11 +7,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
-// ContextStore is what compaction keeps of one task's context. A failed call
+// Contexts is what compaction keeps of one task's context. A failed call
 // carries its kind: failure.Unknown when the change may or may not have
 // happened, any other kind when nothing changed. An absent record is not an
 // error.
-type ContextStore interface {
+type Contexts interface {
 	FindSession(ctx context.Context, binding session.Binding) (*session.Session, error)
 	// SaveSession replaces the durable session. It needs the grant while a lease of
 	// the session stands.
@@ -63,7 +63,7 @@ type ContextRecoveries interface {
 }
 
 // ContextTraces is what the summary requests of one task leave beside its
-// session. Errors carry their kind as those of ContextStore do.
+// session. Errors carry their kind as those of Contexts do.
 type ContextTraces interface {
 	FindAttempt(context.Context, TraceParams) (*session.Attempt, error)
 	DeleteAttempt(context.Context, TraceParams) error

@@ -66,7 +66,7 @@ func RunTerminal(d Deps, args []string, in io.Reader, out io.WriteCloser, diagno
 	if flags.Parse(args) != nil || flags.NArg() != 0 || *receipt != strconv.Itoa(receiptDescriptor) {
 		return 2
 	}
-	confirmation, err := d.confirmation()
+	confirmation, err := d.Confirmation()
 	if err != nil {
 		return 2
 	}

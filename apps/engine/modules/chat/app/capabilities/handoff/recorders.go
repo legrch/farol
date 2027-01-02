@@ -11,7 +11,7 @@ import (
 type Recorders struct{}
 
 // Open returns New's owner or its error, never a nil owner with nil error.
-func (Recorders) Open(store repoport.HandoffStore) (capabilityport.HandoffRecorder, error) {
+func (Recorders) Open(store repoport.Handoffs) (capabilityport.HandoffRecorder, error) {
 	owner, err := New(store)
 	if err != nil {
 		return nil, err

@@ -23,15 +23,12 @@ import (
 
 // goServer is the Go server with the two tools of the recorded transcripts.
 func goServer() command.Command {
-	opener, err := dispatchcap.New(dispatchcap.Deps{
+	opener := dispatchcap.New(dispatchcap.Deps{
 		Entry:     connectorclient.Entry{Timers: clock.System{}},
 		Tools:     fixtures{},
 		Timers:    clock.System{},
 		Deadlines: clock.System{},
 	})
-	if err != nil {
-		panic(err)
-	}
 	return servercli.New(opener)
 }
 

@@ -7,10 +7,9 @@ import (
 
 var absent = errors.New("settings_delivery_unavailable")
 
-// Ready reports a composed delivery. The nil one of a launch without a mutation
-// owner is not.
+// Ready reports a composed delivery.
 func (d *Capability) Ready(context.Context) error {
-	if d == nil || d.dependencies.Store == nil {
+	if d.dependencies.Store == nil {
 		return absent
 	}
 	return nil

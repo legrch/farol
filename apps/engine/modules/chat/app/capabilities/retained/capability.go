@@ -40,7 +40,7 @@ type Deps struct {
 	Settings peerport.ConversationSettings
 	// Gate guards the record and what is known of it together.
 	Gate    owner.Gate
-	Records repoport.SavedConversationStore
+	Records repoport.SavedConversations
 	// Shared is the one-shot operation whose conversation the record may miss.
 	Shared capabilityport.Shared
 	Clock  clientport.Clock

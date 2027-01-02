@@ -360,7 +360,7 @@ type stoppingRecorders struct {
 	handoffcap.Recorders
 }
 
-func (r stoppingRecorders) Open(store repoport.HandoffStore) (capabilityport.HandoffRecorder, error) {
+func (r stoppingRecorders) Open(store repoport.Handoffs) (capabilityport.HandoffRecorder, error) {
 	recorder, err := r.Recorders.Open(store)
 	return stoppingRecorder{recorder}, err
 }

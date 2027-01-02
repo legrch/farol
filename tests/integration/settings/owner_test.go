@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	lockclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lock"
 	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
@@ -81,6 +82,7 @@ func ownerDependencies(t *testing.T) ownerInputs {
 		}),
 		Clock:    computerfixture.Clock(func() clock.Clock { return nil }),
 		Fallback: ownerClock{time.Unix(1, 0)},
+		Gate:     lockclient.Client{},
 		Writes:   ownerWrites(),
 	},
 		Claim: computerfixture.Consume(func(id string) error {
@@ -158,6 +160,10 @@ func TestOwnerWithoutAnInputStopsTheAssembly(t *testing.T) {
 		"fallback as a nil pointer": {
 			missing: "mutation: missing Fallback",
 			edit:    func(d *ownerInputs) { d.Fallback = unset },
+		},
+		"gate": {
+			missing: "mutation: missing Gate",
+			edit:    func(d *ownerInputs) { d.Gate = nil },
 		},
 		"claim": {
 			missing: "owner: missing Claim",

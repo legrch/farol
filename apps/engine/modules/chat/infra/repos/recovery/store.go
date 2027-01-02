@@ -15,7 +15,7 @@ type Stores struct{}
 var _ repoport.RecoveryStores = Stores{}
 
 // OpenHandoffs opens the handoff journal for a terminal record.
-func (Stores) OpenHandoffs(ctx context.Context, in repoport.OpenHandoffsParams) (repoport.RecoveryHandoffStore, error) {
+func (Stores) OpenHandoffs(ctx context.Context, in repoport.OpenHandoffsParams) (repoport.RecoveryHandoffs, error) {
 	handoffRepo, err := handoffrepo.New(ctx, handoffRoots(in.Profile, in.Chat))
 	if err != nil {
 		return nil, err

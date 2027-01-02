@@ -118,7 +118,7 @@ func (c *Capability) settleAll(ctx context.Context, live session.Inventory, bind
 
 // shown reads what one task shows. A store that cannot be read is shown as
 // blocked, never as nothing; a task without a stored session shows none.
-func shown(ctx context.Context, store repoport.ContextStore, binding session.Binding) (session.View, bool) {
+func shown(ctx context.Context, store repoport.Contexts, binding session.Binding) (session.View, bool) {
 	current, err := store.FindSession(ctx, binding)
 	if err != nil {
 		return session.Unreadable(err.Error()), true

@@ -95,8 +95,9 @@ may import it.
 The container passes the `Deps` of an owner through `complete`, which is
 `assembly.Complete`: an interface, function, pointer, map or slice left nil stops
 the start with the path of the owner and the names of what is missing. Services
-and capabilities do not check again what they were given; they check values. An
-owner with a part that may be absent is not wrapped yet and keeps its own checks.
+and capabilities do not check again what they were given; they check values. A
+part that a launch does without is a value beside the real one that answers for
+its absence, so every owner is wrapped.
 
 ### 2. Areas and getters
 
@@ -224,8 +225,11 @@ The checker refuses:
 
 - `pkg/assembly` imported by anything but `boot`, and `boot/container` imported
   by `cmd`;
-- `boot/launcher` importing anything but the release launcher, its desktop client and
-  the command table ([ADR-0002](0002-uniform-names-tests-composition.md), decision 3);
+- `boot/launcher` importing anything but the release launcher, its supervisor and
+  clients, `pkg/assembly`, the clock and the command table
+  ([ADR-0002](0002-uniform-names-tests-composition.md), decision 3);
+- in `boot`, a `Deps` literal that is not the argument of `complete`
+  (`GO_UNCHECKED_PARTS`);
 - in `boot/container`, a type that is not an unexported struct, except the five
   wiring structs that integration tests build, each in its own file;
 - in `boot/container`, a struct that declares a field of an area or of

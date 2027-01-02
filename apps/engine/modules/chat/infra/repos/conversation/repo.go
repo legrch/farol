@@ -31,7 +31,7 @@ type Repo struct {
 	proven atomic.Bool
 }
 
-var _ repoport.SavedConversationStore = (*Repo)(nil)
+var _ repoport.SavedConversations = (*Repo)(nil)
 
 // New takes the profile's state directory without touching it: the first call
 // creates what is missing. That directory and everything above it is trusted and

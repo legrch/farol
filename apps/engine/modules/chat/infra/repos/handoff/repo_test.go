@@ -426,7 +426,7 @@ func acked(s *handoffcap.Capability, ctx context.Context, ack handoff.ACK) ([32]
 
 // observed records the terminal as the inspection service does, through the
 // handoff owner's recorder.
-func observed(store repoport.HandoffStore, ctx context.Context, terminal handoff.Terminal) error {
+func observed(store repoport.Handoffs, ctx context.Context, terminal handoff.Terminal) error {
 	recorder, err := handoffcap.Recorders{}.Open(store)
 	if err != nil {
 		return err

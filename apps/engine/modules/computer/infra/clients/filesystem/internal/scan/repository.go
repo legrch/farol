@@ -6,8 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem/internal/walk"
 )
 
-// searchStore is a repository's own directory met by the walk.
-type searchStore struct {
+// searches is a repository's own directory met by the walk.
+type searches struct {
 	parts []string
 	rules []searchIgnoreRule
 	depth int
@@ -40,7 +40,7 @@ func (s *Search) searchStores() error {
 }
 
 // reach walks one store from the root, as it is now.
-func (s *Search) reach(target searchStore) error {
+func (s *Search) reach(target searches) error {
 	last := len(target.parts) - 1
 	parent, err := walk.Walk(s.Root, target.parts[:last])
 	if err != nil {

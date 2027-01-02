@@ -23,7 +23,7 @@ func (c failureCode) Error() string {
 
 // Deps are what the continuity of one launch needs of the outside.
 type Deps struct {
-	Store repoport.ContextStore
+	Store repoport.Contexts
 	// Tasks and Fences serve a start and the close of a task.
 	Tasks  repoport.ContextTasks
 	Fences clientport.ContextFences

@@ -92,7 +92,9 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 - `boot` holds `app.go` (the application), `commands.go` (the command table) and
   `server.go` (the server of serve). Its subpackages are `boot/container` and
   `boot/launcher` (amended 2027-01-01): one file, which assembles only the supervisor of the
-  desktop for the packaged app's own program and imports nothing else.
+  desktop for the packaged app's own program and imports only what that takes: the
+  release module's command, supervisor and clients, `pkg/assembly`, the clock and
+  the command table.
   The typed calls that are opened stand there beside the owners they serve
   (amended 2026-12-31: before, `boot/bind` held them). Test data and tests of the engine's public
   behavior belong under `tests/` (decision 2).
@@ -103,6 +105,10 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   `authority.go`, `chatingress.go`, `claude.go`, `computeringress.go`, `connector.go`,
   `connectorcalls.go`, `conversation.go`, `operations.go`, `profile.go`, `settings.go`
   and `workspace.go` ([ADR-0005](0005-assembly-container.md)).
+- Every literal of a module's `Deps` in `boot` is itself the argument of
+  `complete` or `assembly.Complete` (`GO_UNCHECKED_PARTS`, no baseline and no
+  exception). A literal kept in a variable, a returned one and one inside another
+  are no different. A part that a launch does without is a value that says so, not a nil.
 - Module constructors build and connect. Required owners are checked once
   before serving. Modules own decisions and callbacks. The consumer's
   `infra/peers` translates a neighbor's published contracts.
@@ -467,6 +473,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_UNREACHED_PACKAGE`    | A package of `apps/engine` or `pkg` that no command imports on darwin or linux, unless `unreachedPackages` in the checker names it with a reason.                                                                                                                                                                                                                                                                                                        |
 | `GO_UNREACHED_EXCEPTION`  | An exception for a package that a command does import.                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `GO_TRANSPORT_ROOT`       | A file in a folder of transports at the root.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `GO_UNCHECKED_PARTS`      | A `Deps` literal in `boot/` that is not the argument of `complete` (decision 3).                                                                                                                                                                                                                                                                                                                                                                         |
 | `GO_KERNEL_COPY`          | A production Go file spells an expression that a kernel predicate replaces, or makes a UUID or a digest by hand.                                                                                                                                                                                                                                                                                                                                         |
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004); a `Repo`, `Client` or `Server` of an outer layer in another file than `repo.go`, `client.go` or `server.go`.                                                                                                                                                                                  |
 | `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                                                                                                                                                                                                                                                                                                                  |

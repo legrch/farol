@@ -12,7 +12,7 @@ import (
 // OpenLocal joins the launch that the local client may use now.
 func (c *Capability) OpenLocal(ctx context.Context) (*Session, error) {
 	current, root := c.dependencies.Current, c.dependencies.Root
-	if current == nil || root == "" {
+	if root == "" {
 		return nil, clientport.ErrNoLaunch
 	}
 	pointer, err := current.ReadLaunch(ctx)

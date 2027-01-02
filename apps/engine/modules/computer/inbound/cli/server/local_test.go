@@ -150,9 +150,8 @@ func (e *localEngine) Join(_ context.Context, digest string) error {
 	return e.fails
 }
 
-func (e *localEngine) opener(t *testing.T) *dispatchcap.Capability {
-	t.Helper()
-	opener, err := dispatchcap.New(dispatchcap.Deps{
+func (e *localEngine) opener() *dispatchcap.Capability {
+	return dispatchcap.New(dispatchcap.Deps{
 		Entry:     e,
 		Current:   e,
 		Root:      "/local",
@@ -160,10 +159,6 @@ func (e *localEngine) opener(t *testing.T) *dispatchcap.Capability {
 		Timers:    clock.System{},
 		Deadlines: clock.System{},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return opener
 }
 
 func TestLocalLaunchServesACallFromThePublishedFile(t *testing.T) {
@@ -171,7 +166,7 @@ func TestLocalLaunchServesACallFromThePublishedFile(t *testing.T) {
 	close(e.held)
 	var out, diagnostics bytes.Buffer
 	in := io.NopCloser(strings.NewReader(said("1", "tools/call", `"name":"a","arguments":{"n":1}`) + "\n"))
-	code := New(e.opener(t)).Run([]string{"--local", "claude"}, in, output{&out}, &diagnostics)
+	code := New(e.opener()).Run([]string{"--local", "claude"}, in, output{&out}, &diagnostics)
 	const want = `{"result":{"status":"ok","asked":"{\"n\":1}"},"jsonrpc":"2.0","id":1}` + "\n"
 	if code != 0 || out.String() != want || diagnostics.String() != fmt.Sprintf(wordsDrained, false) {
 		t.Fatal(code, out.String(), diagnostics.String())
@@ -186,7 +181,7 @@ func TestLocalJoinFailureIsPrivate(t *testing.T) {
 	e.fails = errors.New("secret /path")
 	var out, diagnostics bytes.Buffer
 	in := io.NopCloser(strings.NewReader(said("1", "initialize", "") + "\n"))
-	code := New(e.opener(t)).Run([]string{"--local", "claude"}, in, output{&out}, &diagnostics)
+	code := New(e.opener()).Run([]string{"--local", "claude"}, in, output{&out}, &diagnostics)
 	if code != 1 || out.String() != unavailableLine("1") || diagnostics.Len() != 0 || e.current != 1 || e.loaded != 1 {
 		t.Fatal(code, out.String(), diagnostics.String(), e.current, e.loaded)
 	}

@@ -31,7 +31,7 @@ func (s *Capability[A]) Close(ctx context.Context, params capabilityport.StartSe
 	parent := cmd.OriginalStopParent
 	if parent != "" {
 		b := cmd.Binding
-		if s.originalStop == nil || s.originalStop.ValidateOriginalStopConnector(ctx, repoport.ValidateOriginalStopConnectorParams{
+		if s.originalStop.ValidateOriginalStopConnector(ctx, repoport.ValidateOriginalStopConnectorParams{
 			ParentID:            parent,
 			BuildID:             b.BuildID,
 			BackendGeneration:   b.BackendGeneration,
@@ -41,9 +41,6 @@ func (s *Capability[A]) Close(ctx context.Context, params capabilityport.StartSe
 			return "", workspace.Unavailable()
 		}
 	} else {
-		if s.restriction == nil {
-			return "", workspace.Unavailable()
-		}
 		// A journal that cannot be read holds no Close: it only takes away, and
 		// what the dead store then does not record is the Close's own failure.
 		if restricted, err := s.restriction.StopRestricted(ctx); err == nil && restricted {

@@ -6,15 +6,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
-// RecoveryHandoffStore is a handoff store that its opener closes.
-type RecoveryHandoffStore interface {
-	HandoffStore
+// RecoveryHandoffs is a handoff store that its opener closes.
+type RecoveryHandoffs interface {
+	Handoffs
 	Close() error
 }
 
 // RecoveryStores opens the terminal recorder store.
 type RecoveryStores interface {
-	OpenHandoffs(context.Context, OpenHandoffsParams) (RecoveryHandoffStore, error)
+	OpenHandoffs(context.Context, OpenHandoffsParams) (RecoveryHandoffs, error)
 }
 
 type OpenHandoffsParams struct {

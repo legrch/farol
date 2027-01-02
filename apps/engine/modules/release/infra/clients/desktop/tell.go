@@ -16,6 +16,9 @@ type connection struct {
 	write   func([]byte)
 }
 
+// TellNobody is the status of a launcher that has no desktop connection to tell.
+func TellNobody(update.Status) {}
+
 func (c *connection) Tell(status update.Status) {
 	if !status.Valid() {
 		return

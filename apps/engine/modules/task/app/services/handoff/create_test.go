@@ -300,9 +300,7 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 		Deadlines: createDeadline(e.Compressed(10 * time.Second)),
 	}
 	over := func(slot capabilityport.HandoffSlot) *Service {
-		own := d
-		own.Slot = slot
-		return New(own)
+		return New(d, slot)
 	}
 	return collected{over(slot.slot()), run, over}
 }

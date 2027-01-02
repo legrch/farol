@@ -30,7 +30,7 @@ type Search struct {
 	stop        bool
 	// stores are the repository directories to search last. What is passed over
 	// inside them is Git's own and goes into discarded, not into the result.
-	stores    []searchStore
+	stores    []searches
 	inStore   bool
 	discarded folder.Unshown
 }
