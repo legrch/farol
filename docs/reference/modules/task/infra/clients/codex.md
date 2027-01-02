@@ -339,12 +339,15 @@ this client refuses create and follow-up of a handed off task with
 an error before it reads anything.
 
 A steer of a handed off task is named the same way, with its own operation ID,
-where the client has the witness; without it the steer is sent as ever. `FindSteering` looks for that ID in one turn: it reads
-the turn's items oldest first until a user message has it or the pages end. Not
-found is a read of the whole turn without it. A page that cannot be read or
-trusted, a repeated cursor and a history longer than `maxPages` pages are errors
-that wrap `domain.ErrUnknown`; a client without the witness reads nothing and
-answers `domain.ErrUnsupported`.
+where the client has the witness; without it the steer is sent as ever.
+`FindSteering` looks for that ID in one turn: it reads the turn's items oldest
+first until a user message has it, the pages end or its bound is reached:
+`maxPages` pages, or one page too large for the transport. None found is nil
+without an error and says only that the read came to its end or its bound. A page
+that cannot be read or trusted and a repeated cursor are errors that wrap
+`domain.ErrUnknown`. Without the witness nothing is read: a selection measured as
+unable to name a message answers `domain.ErrUnsupported`, one that was never
+measured `domain.ErrUnknown`.
 
 The host probe reads the message witness and the interrupt witness beside the
 handoff one and saves neither. The desktop states them with the record of the
