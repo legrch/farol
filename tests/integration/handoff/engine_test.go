@@ -66,7 +66,7 @@ var switched = []struct {
 	{"apps/engine/modules/task/infra/clients/signature/client.go", "\"context\"\n", "\"context\"\n\t\"os\"\n\t\"strings\"\n"},
 	{"apps/engine/modules/task/infra/clients/signature/client.go", "task/app/ports/client\"\n",
 		"task/app/ports/client\"\n\t\"github.com/legrch/farol/apps/engine/modules/task/domain/codex\"\n"},
-	{"apps/engine/modules/task/infra/clients/signature/client.go", "var _ client.Signatures = Client{}\n", `var _ client.Signatures = Client{}
+	{"apps/engine/modules/task/infra/clients/signature/client.go", "var _ clientport.Signatures = Client{}\n", `var _ clientport.Signatures = Client{}
 
 type StandIn struct{}
 
@@ -75,8 +75,8 @@ func (StandIn) Inspect(_ context.Context, path string) codex.Inspection {
 	return codex.Inspection{Verified: signed, Trusted: signed}
 }
 `},
-	{"apps/engine/boot/container/task.go", "codexclient.NewDaemon(a.home, work, signature.New())", "codexclient.NewDaemon(a.home, work, signature.StandIn{})"},
-	{"apps/engine/boot/container/task.go", "Signatures: signature.New(),", "Signatures: signature.StandIn{},"},
+	{"apps/engine/boot/container/task.go", "codexclient.NewDaemon(a.home, work, signatureclient.New())", "codexclient.NewDaemon(a.home, work, signatureclient.StandIn{})"},
+	{"apps/engine/boot/container/task.go", "Signatures:  signatureclient.New(),", "Signatures:  signatureclient.StandIn{},"},
 	// The sockets that its links lead to stay in a folder of the case.
 	{daemonTemporaryFile, "package codex\n", "package codex\n\nimport \"os\"\n"},
 	{daemonTemporaryFile, "const daemonTemporary = ", "var daemonTemporary = os.Getenv(\"HANDOFF_DAEMON_TEMPORARY\")\n\nconst _ = "},
@@ -86,7 +86,7 @@ func (StandIn) Inspect(_ context.Context, path string) codex.Inspection {
 				return nil
 			}
 			if s.processes == nil {
-				return new(shell.Client).Select
+				return new(shellclient.Client).Select
 			}
 			return s.processes
 		}`},
