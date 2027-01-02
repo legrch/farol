@@ -29,6 +29,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
@@ -55,7 +56,8 @@ type connectorParts = root.Parts[map[string]envelope.Method]
 // beside its root.
 type computerConnector struct {
 	*container.Connector
-	root *ComputerIngress
+	endBackend context.CancelFunc
+	root       *ComputerIngress
 }
 
 func composeConnector(ctx context.Context, composed *ComputerIngress, journal computercapabilityport.ConnectorJournal, now clock.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
@@ -65,8 +67,9 @@ func composeConnector(ctx context.Context, composed *ComputerIngress, journal co
 // composeTimedConnector is composeConnector over the timers of the session's
 // renewal that the test chooses.
 func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal computercapabilityport.ConnectorJournal, now clock.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
-	opened, err := container.ComputerConnector(ctx, composed.shared(), composed.root, composed.typed, composed.lateEdits, composed.lateCommands, composed.lateShell,
-		func(taskport.HandoffSlot) *handoff.Service { return nil }, BuildID, journal, now, timers, start, originalStop, holding.Restriction(restriction))
+	shared := container.NewConnectorShared(ctx, composed.shared(), composed.root, composed.typed, composed.lateEdits, composed.lateCommands, composed.lateShell,
+		func(taskport.HandoffSlot) *handoff.Service { return nil }, BuildID, journal, now, timers)
+	opened, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, originalStop, holding.Restriction(restriction), start))
 	if err != nil {
 		return nil, err
 	}
@@ -705,6 +708,7 @@ func composeConnectorFixture(t *testing.T, clocked func(clock.Clock) clock.Clock
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.endBackend = cancel
 	connectorEndpoints.Store(s, e)
 	t.Cleanup(func() { connectorEndpoints.Delete(s) })
 	return s, j, native, e, wire.ComputerConnectorOpen{Publication: request.Publication, RuntimeId: "runtime", ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}

@@ -189,7 +189,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 			case "lost-ack":
 				publisher.err = errors.New("controlled lost ACK after saved bytes")
 			case "cancelled-caller":
-				publisher.after = s.Cancel
+				publisher.after = s.endBackend
 			case "bad-digest":
 				publisher.digest = "invalid"
 			case "freeze-during-publication":

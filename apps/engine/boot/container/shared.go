@@ -143,7 +143,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		ModelCalls(r.task().modelRollback, claim),
 		RegistryCalls(r.chat().tabs),
 		HandoffOwnerCalls(r.task().owner),
-		OwnedCommandCalls(r.computer().connector),
+		OwnedCommandCalls(r.computer().chatGPT),
 		LaunchCalls(r.launch.lifetime, r.launch.fence),
 		BrowseCalls(SettingsReads(r.computer().ingress.root, r.computer().ingress.browsing)),
 		HostCalls(r.computer().desktopFacts),
@@ -153,7 +153,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		FoldersCalls(r.computer().approved, r.computer().folders, state, r.computer().folderGuide, claim),
 		AuthorityCalls(r.computer().authority, r.computer().holds, state, claim),
 		ConnectionCalls(r.computer().connection, state, claim),
-		ConnectorCalls(r.computer().connector.Service),
+		ConnectorCalls(r.computer().chatGPT.Service),
 		SupportCalls(evidence.Where(r.computer().settings, r.computer().support), claim),
 	)
 }
@@ -177,7 +177,7 @@ func (r *container) methods() (map[string]envelope.Method, error) {
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := computerlaunch.Merge(envelope.Merge, typed,
 		r.computer().ingress.Methods(),
-		r.computer().connector.Methods())
+		r.computer().shared.Methods())
 	if err != nil {
 		return nil, err
 	}

@@ -367,7 +367,7 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 	}
 	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), waiting: make(chan struct{}), seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
-		s.Cancel()
+		s.endBackend()
 		var waits []<-chan struct{}
 		heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
 			for _, attempt := range held.Attempts() {

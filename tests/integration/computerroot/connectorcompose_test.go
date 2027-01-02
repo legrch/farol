@@ -3,10 +3,13 @@ package computerroot_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
@@ -19,12 +22,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -74,14 +79,18 @@ func connectorComposition(t *testing.T) *connectorInputs {
 		held: held, shared: held.shared(), store: store, publish: request.Publication, endpoint: endpoint}
 }
 
-func (in *connectorInputs) compose() (*container.Connector, error) {
-	return container.ComputerConnector(in.ctx, in.shared, in.root, in.held.typed, in.edits, in.commands, in.shell, in.handoff,
-		BuildID, in.journal, in.clock, in.timers, in.start, nil, holding.Restriction(in.store))
+func (in *connectorInputs) parts() *container.ConnectorParts {
+	return container.NewConnectorShared(in.ctx, in.shared, in.root, in.held.typed, in.edits, in.commands, in.shell, in.handoff,
+		BuildID, in.journal, in.clock, in.timers)
+}
+
+func (in *connectorInputs) compose(shared *container.ConnectorParts) (*container.Connector, error) {
+	return container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), in.start))
 }
 
 func (in *connectorInputs) composed(t *testing.T) *container.Connector {
 	t.Helper()
-	c, err := in.compose()
+	c, err := in.compose(in.parts())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,14 +107,25 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 	} {
 		in := connectorComposition(t)
 		remove(in)
+		parts := in.parts()
+		log := &carriedLog{}
+		parts.Log.Owner = log
 		// An ended lifetime is the session's refusal; its missing ports are its
 		// own private error.
-		if c, err := in.compose(); c != nil || err == nil || name == "ended context" && !reflect.DeepEqual(err, workspace.Unavailable()) {
+		if c, err := in.compose(parts); c != nil || err == nil || name == "ended context" && !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Fatal(name, "accepted", err)
+		}
+		if parts.Backend().Err() != in.ctx.Err() || log.closed != 0 {
+			t.Fatal(name, "constructor released a borrowed owner")
+		}
+		if err := parts.Close(nil); err != nil || log.closed != 1 {
+			t.Fatal(name, "backend cleanup", err, log.closed)
 		}
 	}
 	// A composition with no owner at all is refused too.
-	c, err := container.ComputerConnector(context.Background(), access.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil, nil)
+	shared := container.NewConnectorShared(context.Background(), access.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil)
+	defer shared.Close(nil)
+	c, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, nil, nil, nil))
 	if c != nil || err == nil {
 		t.Fatal("no owner accepted", err)
 	}
@@ -195,7 +215,7 @@ func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	if _, observed := c.Commands().ProcessEnd(context.Background(), reference); observed {
 		t.Fatal("an end nobody observed")
 	}
-	if err := c.Shutdown(); err != nil || log.closed != 1 {
+	if err := c.ConnectorParts.Close(c); err != nil || log.closed != 1 {
 		t.Fatal("not closed with the connector", err, log.closed)
 	}
 	if _, observed := c.Commands().ProcessEnd(context.Background(), reference); observed {
@@ -205,8 +225,8 @@ func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 
 func TestConnectorTellsTheLogHowTheStopEnded(t *testing.T) {
 	log := &carriedLog{}
-	(&container.Connector{}).Stopped(nil)
-	c := &container.Connector{}
+	(&container.ConnectorParts{}).Stopped(nil)
+	c := &container.ConnectorParts{}
 	c.Log.Owner = log
 	c.Stopped(nil)
 	c.Stopped(errors.New("one owner did not confirm"))
@@ -218,7 +238,7 @@ func TestConnectorTellsTheLogHowTheStopEnded(t *testing.T) {
 // Without a writer of the commands there is nothing to drain and every command
 // has ended.
 func TestAZeroConnectorHasNoCommands(t *testing.T) {
-	c := &container.Connector{}
+	c := &container.ConnectorParts{}
 	if err := c.Commands().DrainProcesses(context.Background()); err != nil {
 		t.Fatal("a composition without a ledger drained", err)
 	}
@@ -235,5 +255,111 @@ func TestConnectorDrainRefusesAnUnreadableLedger(t *testing.T) {
 	commands.Records = connectorRecords{}
 	if err := c.Commands().DrainProcesses(context.Background()); err == nil || err.Error() != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN (operation-store)" {
 		t.Fatal("an unreadable ledger was reported drained", err)
+	}
+}
+
+func TestSlotShutdownKeepsCollectionLogAndPublication(t *testing.T) {
+	s, store, journal, child, _ := connectorProcessFixture(t)
+	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	s.mutations().dependencies.Repository = publisher
+	shared := s.ConnectorParts
+	records := auditrepo.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, time.Now)
+	log := operations.New(shared.Backend(), operations.Deps{Log: auditcap.New(auditcap.Deps{
+		Repository: records, Clock: systemclock.System{}, Limits: audit.Kept, Generation: "backend", Gate: &sync.Mutex{},
+	}), Timers: systemclock.System{}, Gate: &sync.Mutex{}})
+	pipes, err := auditrpc.Open(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared.Log = pipes
+	defer shared.Close(nil)
+	before, err := s.root.root.Acknowledged(t.Context(), store.approval.Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := startConnectorProcessFixture(t, s, child)
+	done := processCollectionDone(s, start.OperationID)
+	if err := s.Shutdown(); err != nil || s.Lifetime.Err() == nil || connectorSlotUsable(s) {
+		t.Fatal("slot did not settle", err)
+	}
+	if after, err := s.root.root.Acknowledged(t.Context(), store.approval.Generation); err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatal("publication changed", after, err)
+	}
+	child.terminal = true
+	close(child.completed)
+	awaitProcessCollectionDone(t, done)
+	host := journal.scope.Host
+	reference := audit.Reference{OperationID: start.OperationID, BuildID: host.BuildID, RuntimeID: host.RuntimeID}
+	if _, ok := shared.Commands().ProcessEnd(t.Context(), reference); !ok || publisher.publishes != 1 {
+		t.Fatal("the backend lost the original command")
+	}
+	event := audit.Marshal(audit.Own{Source: "You", Kind: "general.update", Outcome: "done"}.Event(time.Now()))
+	entries, _, err := log.Append(t.Context(), "", []audit.Item{{Event: event}}, nil)
+	if err != nil || !slices.Equal(entries, []string{audit.AppendKept}) {
+		t.Fatal("log refused a backend event", entries, err)
+	}
+	if err := shared.Close(nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := shared.Commands().ProcessEnd(t.Context(), reference); ok {
+		t.Fatal("command result outlived the backend")
+	}
+	if _, _, err := log.Append(t.Context(), "", []audit.Item{{Event: event}}, nil); err == nil {
+		t.Fatal("the log accepted another event after backend shutdown")
+	}
+}
+
+func TestSlotFailureLeavesTheBackendAndItsSessionAlive(t *testing.T) {
+	in := connectorComposition(t)
+	shared := in.parts()
+	owner := &carriedLog{}
+	shared.Log.Owner = owner
+	good := container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), in.start)
+	live, err := container.NewConnectorSlot(shared, good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shared.Close(live)
+	before, err := in.root.Acknowledged(t.Context(), in.store.approval.Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, bad := range map[string]struct {
+		id   identity.Client
+		stop repo.OriginalStopValidator
+	}{
+		"unknown client":        {},
+		"foreign original stop": {identity.ClaudeLocal, connectorOriginalStopFixture{}},
+	} {
+		deps := container.SlotDeps(bad.id, nil, nil, bad.stop, nil, in.start)
+		if refused, err := container.NewConnectorSlot(shared, deps); err == nil || refused != nil {
+			t.Fatal("accepted invalid slot", name)
+		}
+		if live.Lifetime.Err() != nil || shared.Backend().Err() != nil || owner.closed != 0 {
+			t.Fatal("failed slot ended another owner", name)
+		}
+		if after, err := in.root.Acknowledged(t.Context(), in.store.approval.Generation); err != nil || !reflect.DeepEqual(before, after) {
+			t.Fatal("failed slot changed the publication", after, err)
+		}
+	}
+}
+
+func TestBackendClosesTheLogOnceAfterTheSlot(t *testing.T) {
+	s, journal, _, endpoint, input := newConnectorFixture(t)
+	endpoint.open(t, s, "open-before-shutdown", input)
+	log := &carriedLog{}
+	s.Log.Owner = log
+	endpoint.afterClose = func() {
+		if log.closed != 0 || s.Lifetime.Err() == nil {
+			t.Error("the log closed before the session settled")
+		}
+	}
+	for range 2 {
+		if err := s.ConnectorParts.Close(s.Connector); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if endpoint.closes != 1 || journal.withdrawals != 1 || log.closed != 1 || s.Backend().Err() == nil {
+		t.Fatal(endpoint.closes, journal.withdrawals, log.closed)
 	}
 }

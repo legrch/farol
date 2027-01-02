@@ -99,7 +99,7 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	stage := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
-	session := bridge.New(bridge.Deps{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
+	session := bridge.New(bridge.Deps{Sessions: r.computer().chatGPT.Service, Home: r.computer().chatGPT.Edits(), Publication: r.computer().ingress.root.Acknowledged,
 		LifecycleRoot: lifecycle.Root(a.directory), NewID: profile.NewID, Digests: connector.Digest{},
 		Unavailable: workspace.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)})
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
@@ -195,7 +195,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	area.resume = reopen
 	r.computer().connection = connection.New(connection.Deps{
 		Discovery: area.tunnel, Build: area.facts, Clients: area.settings,
-		Health: area.tunnel, Counters: r.computer().connector.Service,
+		Health: area.tunnel, Counters: r.computer().chatGPT.Service,
 		Records: area.settings, Starts: owner,
 		Resume: area.resume, Keys: r.computer().custody,
 		Reservation: booking, Slot: area.slot, Folders: area.folders,

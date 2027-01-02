@@ -137,7 +137,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 	served := SettingsDocuments(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.taskCurrentSource,
 		func() { r.task().handoff.Wake() })
 	area.writer.Attach(served)
-	r.computer().connector.confirmations.Capability = area.writer
+	r.computer().confirmations.Capability = area.writer
 	// The settings' claim set is apart from the root's, which refuses everything once
 	// the root is closed, while the settings are still written then.
 	r.computer().settings, r.computer().settingsClaim = area.writer, invocation.Claims()
@@ -211,7 +211,7 @@ func (r *container) startSettings(ctx context.Context, area *settingsArea) (err 
 	}
 	// connect: the connector reads both when it is called, never during start.
 	r.computer().ingress.mutations = r.computer().mutations
-	r.computer().ingress.processes, r.computer().connector.shellRefusal = area.readShell()
+	r.computer().ingress.processes, r.computer().shared.shellRefusal = area.readShell()
 	// wire: that owner's one delivery of the pending edit, over the writer of the
 	// state directory.
 	return area.launch.State(func(string) error { return r.startDelivery(area) })
@@ -251,7 +251,7 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 // document: its writer records them and the published approval serves their
 // reads. The delivery owner reads retained outcomes.
 func (r *container) startFolders(area *settingsArea, directory string) error {
-	area.writer.BindShell(r.computer().connector.shellRefusal)
+	area.writer.BindShell(r.computer().shared.shellRefusal)
 	owners := newAuthority(r, directory, area.launch.Home, area.writer)
 	records, browser := area.writer, r.computer().ingress.browsing
 	owners.folders = foldercap.New(foldercap.Deps{

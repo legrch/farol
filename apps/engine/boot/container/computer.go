@@ -35,6 +35,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -43,7 +45,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
@@ -58,11 +60,16 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
+// lateConfirmations connects ChatGPT to the settings writer once it is ready.
+type lateConfirmations struct{ *settings.Capability }
+
 // computerOwners are the owners of Computer.
 type computerOwners struct {
 	store                    *access.Repo
 	ingress                  *ComputerIngress
-	connector                *Connector
+	shared                   *ConnectorParts
+	chatGPT                  *Connector
+	confirmations            lateConfirmations
 	mutations                *owner.Capability
 	settingsDelivery         *delivery.Capability
 	settings                 *settings.Capability
@@ -205,7 +212,7 @@ func (a *computerArea) journal() (*grant.Capability, error) {
 	})
 }
 
-// connector is the one connector over the ingress.
+// connector opens one backend log and its ChatGPT slot.
 func (a *computerArea) connector() (*Connector, error) {
 	return a.connectors.Get(func() (*Connector, error) {
 		journal, err := a.journal()
@@ -216,14 +223,24 @@ func (a *computerArea) connector() (*Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		link, err := a.owned.computer().ingress.connector(a.lifetime, a.buildID, journal, access.Clock{}, dial, a.owned.computer().store, a.owned.computer().store)
+		owners := a.owned.computer()
+		shared := owners.ingress.connectorParts(a.lifetime, a.buildID, journal, access.Clock{})
+		owners.log = a.stores.operationsLog(shared.Backend(), shared.Commands())
+		owners.support = owners.supportOver(owners.log.Log)
+		shared.Log, err = audit.Open(owners.log)
 		if err != nil {
+			shared.Log.Owner = owners.log
+			_ = shared.Close(nil)
 			return nil, err
 		}
-		a.owned.computer().log = a.stores.operationsLog(a.lifetime, link.Commands())
-		a.owned.computer().support = a.owned.computer().supportOver(a.owned.computer().log.Log)
-		link.Log, err = audit.Open(a.owned.computer().log)
-		return link, err
+		deps := SlotDeps(identity.ChatGPT, connector.LaunchPolicy, &owners.confirmations, owners.store, owners.store, dial)
+		link, err := NewConnectorSlot(shared, deps)
+		if err != nil {
+			_ = shared.Close(nil)
+			return nil, err
+		}
+		owners.shared = shared
+		return link, nil
 	})
 }
 
@@ -233,7 +250,7 @@ func (a *computerArea) connector() (*Connector, error) {
 func (a *computerArea) stopOwner() *stop.Capability {
 	return a.stops.Get(func() *stop.Capability {
 		return stop.New(
-			a.owned.computer().store, boot.New(), a.owned.computer().connector.Service,
+			a.owned.computer().store, boot.New(), a.owned.computer().chatGPT.Service,
 			stop.Scope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID, BackendGeneration: a.peer.BackendGeneration,
 				HostLifetimeID: a.launch.HostLifetimeID},
@@ -292,7 +309,7 @@ func ComputerPublication(held access.Root) (root *publicationcap.Capability, cla
 			claimSet, err = claim.New(claim.Deps{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 			return held.Claim, err
 		},
-		Store: heldStore(held), Codec: connector.Digest{}, Identity: held.Identity,
+		Store: heldStore(held), Codec: connectorclient.Digest{}, Identity: held.Identity,
 		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspace.Unavailable,
 		PublicationUnknown: publication.Unknown, Native: func() bool { return held.Native() != nil }})
 	return root, claimSet, err
