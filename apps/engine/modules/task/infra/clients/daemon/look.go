@@ -31,7 +31,7 @@ type standing struct {
 
 func (d *Daemon) standing(home string) standing {
 	var now standing
-	now.socket, _ = boundaryclient.Find(d.sockets, codex.ControlSocket(home))
+	now.socket, _ = d.sockets.Find(codex.ControlSocket(home))
 	now.managed, _ = filepath.EvalSymlinks(codex.DaemonManaged(home))
 	return now
 }
@@ -100,7 +100,7 @@ func (d *Daemon) look(ctx context.Context, host clientport.CodexHost, proven fil
 		return refuse(codex.DaemonIdentityMismatch)
 	case errors.Is(err, errExit):
 		// Codex's words for it are not read: Farol looks itself.
-		if boundaryclient.Silent(d.sockets, ctx, codex.ControlSocket(host.Home), d.bounds.connect) {
+		if d.sockets.Silent(ctx, codex.ControlSocket(host.Home), d.bounds.connect) {
 			return absent, codex.Server{}, nil
 		}
 		return refuse(codex.DaemonStartUnknown)

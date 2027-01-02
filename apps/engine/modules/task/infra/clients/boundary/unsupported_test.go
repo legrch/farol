@@ -13,7 +13,7 @@ import (
 )
 
 func TestNativeBoundaryIsUnavailableOffDarwinAndLinux(t *testing.T) {
-	b := NativeBoundary()
+	b := oneBoundary()
 	if err := b.Verify(context.Background(), selectionclient.Selection{}); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("verify", err)
 	}

@@ -31,7 +31,7 @@ import (
 type Connections struct {
 	scratch string
 	bounds  connectionBounds
-	sockets boundaryclient.ControlSockets
+	sockets controlSockets
 }
 
 type connectionBounds struct {
@@ -64,7 +64,7 @@ func failure(code string) error {
 
 // socket is the verified control socket of that path, or why there is none.
 func (c *Connections) socket(path string) (boundaryclient.ControlSocket, error) {
-	found, err := boundaryclient.Find(c.sockets, path)
+	found, err := c.sockets.Find(path)
 	switch {
 	case err == nil:
 		return found, nil

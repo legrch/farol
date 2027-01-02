@@ -391,13 +391,32 @@ func TestCloseEndsAFind(t *testing.T) {
 	}
 }
 
-// codexLink is the shape Codex's daemon leaves: at the socket's path a link into
-// its folder of the shared temporary one, and the socket there.
-type codexLink struct {
-	link      string
-	temporary string
-	folder    string
-	target    string
+// followedLink answers for the link that Codex left at a socket's path: what the
+// real rules say of the socket it leads to, or the refusal that a test names.
+// Where such a link may lead is the boundary's to say, and its tests prove it.
+// The folder that Codex itself keeps its sockets in is never looked at.
+type followedLink struct {
+	controlSockets
+	link    string
+	target  string
+	refusal error
+}
+
+func (l followedLink) Find(path string) (boundaryclient.ControlSocket, error) {
+	if path != l.link {
+		return l.controlSockets.Find(path)
+	}
+	if l.refusal != nil {
+		return boundaryclient.ControlSocket{}, l.refusal
+	}
+	return l.controlSockets.Find(l.target)
+}
+
+func (l followedLink) Silent(ctx context.Context, path string, bound time.Duration) bool {
+	if path == l.link {
+		path = l.target
+	}
+	return l.controlSockets.Silent(ctx, path, bound)
 }
 
 // shortFolder stands for the shared temporary folder. A socket path below it has
@@ -418,17 +437,16 @@ func shortFolder(t *testing.T) string {
 	}
 }
 
-// linked moves the socket that listens at path to where Codex would keep it.
-func linked(t *testing.T, path string) codexLink {
+// linked moves the socket that listens at path into a folder of the test, leaves
+// a link to it, and answers the sockets that follow this link.
+func linked(t *testing.T, path string) followedLink {
 	t.Helper()
-	l := codexLink{
-		link:      path,
-		temporary: shortFolder(t),
+	l := followedLink{
+		controlSockets: boundaryclient.SocketsOf(uint32(os.Getuid())),
+		link:           path,
+		target:         shortFolder(t) + "/t",
 	}
-	l.folder = l.temporary + "/codex-daemon-" + strconv.Itoa(os.Getuid())
-	sum := sha256.Sum256([]byte(path))
-	l.target = l.folder + "/" + hex.EncodeToString(sum[:])
-	if err := errors.Join(os.Mkdir(l.folder, 0o700), os.Rename(path, l.target), os.Symlink(l.target, path)); err != nil {
+	if err := errors.Join(os.Rename(path, l.target), os.Symlink(l.target, path)); err != nil {
 		t.Fatal(err)
 	}
 	return l
@@ -450,88 +468,24 @@ func listenAt(t *testing.T, path string) {
 	}
 }
 
-func relink(t *testing.T, path, target string) {
-	t.Helper()
-	if err := errors.Join(os.Remove(path), os.Symlink(target, path)); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// codexLinkCases are the links a host may keep: want is nil where the socket is
-// admitted. The boundary proves what it reads twice.
+// codexLinkCases are what the sockets may say of a link: want is nil where the
+// socket is admitted.
 var codexLinkCases = map[string]struct {
-	change func(*testing.T, codexLink)
+	change func(*testing.T, *followedLink)
 	want   error
 }{
-	"Codex's link": {change: func(*testing.T, codexLink) {}},
-	"another digest": {func(t *testing.T, l codexLink) {
-		other := l.folder + "/" + strings.Repeat("0", 64)
-		listenAt(t, other)
-		relink(t, l.link, other)
-	}, boundaryclient.ErrAlias},
-	"the folder of another user": {func(t *testing.T, l codexLink) {
-		folder := l.temporary + "/codex-daemon-" + strconv.Itoa(os.Getuid()+1)
-		target := filepath.Join(folder, filepath.Base(l.target))
-		if err := errors.Join(os.Mkdir(folder, 0o700), os.Rename(l.target, target)); err != nil {
-			t.Fatal(err)
-		}
-		relink(t, l.link, target)
-	}, boundaryclient.ErrAlias},
-	"a folder others may enter": {func(t *testing.T, l codexLink) {
-		if err := os.Chmod(l.folder, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}, boundaryclient.ErrSocket},
-	"a folder that is a link": {func(t *testing.T, l codexLink) {
-		moved := l.temporary + "/m"
-		if err := errors.Join(os.Rename(l.folder, moved), os.Symlink(moved, l.folder)); err != nil {
-			t.Fatal(err)
-		}
-	}, boundaryclient.ErrSocket},
-	"a parent others may write": {func(t *testing.T, l codexLink) {
-		if err := os.Chmod(filepath.Dir(l.link), 0o722); err != nil {
-			t.Fatal(err)
-		}
-	}, boundaryclient.ErrSocket},
-	"a file for a target": {func(t *testing.T, l codexLink) {
-		if err := errors.Join(os.Remove(l.target), os.WriteFile(l.target, nil, 0o600)); err != nil {
-			t.Fatal(err)
-		}
-	}, boundaryclient.ErrSocket},
-	"a link for a target": {func(t *testing.T, l codexLink) {
-		other := l.temporary + "/s"
-		if err := os.Rename(l.target, other); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(other, l.target); err != nil {
-			t.Fatal(err)
-		}
-	}, boundaryclient.ErrSocket},
-	"a target others may write": {func(t *testing.T, l codexLink) {
-		if err := os.Chmod(l.target, 0o722); err != nil {
-			t.Fatal(err)
-		}
-	}, boundaryclient.ErrSocket},
-	"a link into another place": {func(t *testing.T, l codexLink) {
-		other := l.temporary + "/s"
-		listenAt(t, other)
-		relink(t, l.link, other)
-	}, boundaryclient.ErrAlias},
-	"a relative link": {func(t *testing.T, l codexLink) {
-		relative, err := filepath.Rel(filepath.Dir(l.link), l.target)
-		if err != nil {
-			t.Fatal(err)
-		}
-		relink(t, l.link, relative)
-	}, boundaryclient.ErrAlias},
-	"a dangling link": {func(t *testing.T, l codexLink) {
+	"Codex's link":     {change: func(*testing.T, *followedLink) {}},
+	"another link":     {func(_ *testing.T, l *followedLink) { l.refusal = boundaryclient.ErrAlias }, boundaryclient.ErrAlias},
+	"a refused socket": {func(_ *testing.T, l *followedLink) { l.refusal = boundaryclient.ErrSocket }, boundaryclient.ErrSocket},
+	"a dangling link": {func(t *testing.T, l *followedLink) {
 		if err := os.Remove(l.target); err != nil {
 			t.Fatal(err)
 		}
 	}, fs.ErrNotExist},
 }
 
-func socketNode(t *testing.T, path string) boundaryclient.ControlSocket {
+// socketNode is the server that listens at path, measured by the test itself.
+func socketNode(t *testing.T, path string) codex.ServerIdentity {
 	t.Helper()
 	var native syscall.Stat_t
 	if err := syscall.Lstat(path, &native); err != nil {
@@ -541,8 +495,7 @@ func socketNode(t *testing.T, path string) boundaryclient.ControlSocket {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return boundaryclient.ControlSocket{
-		Path:   path,
+	return codex.ServerIdentity{
 		Device: uint64(native.Dev),
 		Inode:  native.Ino,
 		Made:   info.ModTime().UnixNano(),

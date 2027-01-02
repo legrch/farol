@@ -63,7 +63,7 @@ func TestAttachRefusesAnotherSocket(t *testing.T) {
 			t.Errorf("%q answered %v", path, err)
 		}
 	}
-	r.connections.sockets.Owner++
+	r.connections.sockets = boundaryclient.SocketsOf(uint32(os.Getuid()) + 1)
 	if _, err := r.connections.Attach(context.Background(), r.Host); refusal(err).Code != codex.SocketInvalid {
 		t.Error("another owner: ", err)
 	}
@@ -213,8 +213,8 @@ func TestAttachReachesTheSocketBehindCodexsLink(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := run(t, "")
 			l := linked(t, r.Host.Socket)
-			r.connections.sockets.Temporary = l.temporary
-			tc.change(t, l)
+			tc.change(t, &l)
+			r.connections.sockets = l
 			if tc.want != nil {
 				if _, err := r.connections.Attach(context.Background(), r.Host); refusal(err).Code != codes[tc.want] {
 					t.Error(err)
@@ -231,8 +231,9 @@ func TestAttachReachesTheSocketBehindCodexsLink(t *testing.T) {
 			if err := attached.Same(context.Background()); err != nil {
 				t.Error("the same server: ", err)
 			}
-			listenAt(t, l.temporary+"/n")
-			if err := os.Rename(l.temporary+"/n", l.target); err != nil {
+			next := filepath.Dir(l.target) + "/n"
+			listenAt(t, next)
+			if err := os.Rename(next, l.target); err != nil {
 				t.Fatal(err)
 			}
 			if err := attached.Same(context.Background()); refusal(err).Code != codex.SocketInvalid {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -48,15 +49,15 @@ func TestEnsureStartsOnlyOnEvidenceThatNothingRuns(t *testing.T) {
 		"a missing socket":           {"exit 1", remove, 1},
 		"a dangling link": {"exit 1", func(f *daemonFixture) {
 			l := linked(f.t, socket(f))
-			f.daemon.sockets.Temporary = l.temporary
+			f.daemon.sockets = l
 			if err := os.Remove(l.target); err != nil {
 				f.t.Fatal(err)
 			}
 		}, 1},
 		"a link to a missing folder": {"exit 1", func(f *daemonFixture) {
 			l := linked(f.t, socket(f))
-			f.daemon.sockets.Temporary = l.temporary
-			if err := os.RemoveAll(l.folder); err != nil {
+			f.daemon.sockets = l
+			if err := os.RemoveAll(filepath.Dir(l.target)); err != nil {
 				f.t.Fatal(err)
 			}
 		}, 1},

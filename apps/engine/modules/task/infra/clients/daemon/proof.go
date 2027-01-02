@@ -34,7 +34,7 @@ func (d *Daemon) prove(ctx context.Context, home string, answer codex.DaemonAnsw
 		return codex.Server{}, mismatch
 	}
 	owner := uint32(os.Getuid())
-	socket, err := boundaryclient.Find(d.sockets, server.Socket)
+	socket, err := d.sockets.Find(server.Socket)
 	if err != nil {
 		return codex.Server{}, mismatch
 	}

@@ -17,12 +17,8 @@ func ServerOf(string) codex.ServerIdentity {
 	return codex.ServerIdentity{}
 }
 
-func NativeBoundary() Boundary {
-	return unavailableBoundary{}
-}
-
 func NativeBoundaries() (func() Boundary, func() int) {
-	return NativeBoundary, func() int { return 0 }
+	return func() Boundary { return unavailableBoundary{} }, func() int { return 0 }
 }
 
 func (unavailableBoundary) Verify(context.Context, selectionclient.Selection) error {
