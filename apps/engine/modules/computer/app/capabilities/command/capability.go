@@ -74,9 +74,9 @@ type Deps struct {
 	// Lifetime is the backend lifetime: collection and publication of an
 	// original child outlive every request. No end is read after it.
 	Lifetime context.Context
-	// Filter projects audit text; nil makes audit text unavailable.
+	// Filter projects audit text.
 	Filter clientport.TextMask
-	// Codec measures audit details; nil withholds every text.
+	// Codec measures audit details.
 	Codec clientport.AuditCodec
 	// Slots bounds the audit workers shared by command and terminal
 	// projection.
@@ -116,10 +116,7 @@ type bound struct {
 // read is the one read of the ledger. Its error says that an owner has a ledger
 // nobody can read; the call then holds none.
 func (r *Capability) read() (*call, error) {
-	var w Writer
-	if r.d.Writer != nil {
-		w = r.d.Writer.CommandWriter()
-	}
+	w := r.d.Writer.CommandWriter()
 	view, err := w.view()
 	if err != nil || view == nil {
 		return &call{bound{Deps: r.d}}, err

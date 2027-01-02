@@ -45,12 +45,12 @@ func WriteOwner(base mutationcap.Deps, grant computercapabilityport.Operations, 
 		return nil, workspace.Unavailable()
 	}
 	base.Gate = connectorclient.Locks{}
-	return ownercap.New(ownercap.Deps{
-		Root:   base,
+	return ownercap.New(complete(ownercap.Deps{
+		Root:   complete(base),
 		Claim:  grant,
 		Claims: claims,
 		IDs:    connectorrpc.Operations{},
-	})
+	}))
 }
 
 // slotHandoff is the methods of the handoff for one connector slot, where the launch

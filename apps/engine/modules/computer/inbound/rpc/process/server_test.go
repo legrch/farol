@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -16,11 +18,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
+	"github.com/legrch/farol/tests/support/commandfixture"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 // An invented text in the place of a command and its input.
@@ -84,7 +89,7 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	selected := refusedShell{t: t}
 	New(func() processsvc.Slotted {
 		r.built++
-		return processsvc.For(processsvc.New(processsvc.Deps{}), slot, selected)
+		return processsvc.For(unledgered(), slot, selected)
 	}, slot, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails
@@ -96,6 +101,24 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	}
 	r.methods = Methods(opened)
 	return r
+}
+
+// unledgered are the operations of a root without a command ledger.
+func unledgered() *processsvc.Service {
+	commands := commandcap.New(commandcap.Deps{Writer: computerfixture.Commands(func() commandcap.Writer { return commandcap.Writer{} })})
+	return processsvc.New(processsvc.Deps{
+		Commands: commands,
+		Filter:   failingMask{},
+		Timers:   commandfixture.Timers{},
+		Slots:    make(chan struct{}, 1),
+	})
+}
+
+// failingMask withholds every audit text.
+type failingMask struct{}
+
+func (failingMask) Mask(string) (string, error) {
+	return "", errors.New("withheld")
 }
 
 var effects = []string{"computer.process.input", "computer.process.start", "computer.process.cancel"}

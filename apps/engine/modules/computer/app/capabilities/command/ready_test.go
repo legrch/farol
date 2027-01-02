@@ -20,7 +20,7 @@ func TestReadyNeedsAReadableLedgerAndAJournal(t *testing.T) {
 	}
 	h.journal = nil
 	var none *Capability
-	if h.capability().Ready() || New(Deps{}).Ready() || none.Ready() {
+	if h.capability().Ready() || unowned().Ready() || none.Ready() {
 		t.Fatal("ready without a journal or an owner")
 	}
 }

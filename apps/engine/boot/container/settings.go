@@ -334,14 +334,14 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 // what one publication carries for Task over source. published is told of each
 // acknowledged publication.
 func SettingsDocuments(held accessrepo.Root, root *publicationcap.Capability, source publicationpeer.Resolver, published peerport.PublicationListener) *documentcap.Capability {
-	return documentcap.New(documentcap.Deps{
+	return documentcap.New(complete(documentcap.Deps{
 		Root:      root,
 		Gate:      new(sync.Mutex),
 		Tasks:     TaskCarrier(held.Identity().ProfileID, source),
 		Published: published,
 		IDs:       connectorrpc.IDs{},
 		Now:       time.Now,
-	})
+	}))
 }
 
 // SettingsMutations composes the Settings mutation owner of a root over a

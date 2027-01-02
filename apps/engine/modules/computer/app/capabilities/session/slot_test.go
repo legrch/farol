@@ -83,7 +83,7 @@ type portHome struct {
 
 func newPortHome() *portHome {
 	h := &portHome{facts: map[string]bool{}}
-	for _, name := range []string{"composed", "writes", "guarded", "joins", "routed", "issues"} {
+	for _, name := range []string{"writes", "guarded", "joins", "routed", "issues"} {
 		h.facts[name] = true
 	}
 	return h
@@ -92,10 +92,6 @@ func newPortHome() *portHome {
 func (h *portHome) answer(name string) bool {
 	h.asked = append(h.asked, name)
 	return h.facts[name]
-}
-
-func (h *portHome) Composed() bool {
-	return h.answer("composed")
 }
 
 func (h *portHome) Writes() bool {
@@ -158,8 +154,8 @@ func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 		call func() bool
 		all  []string
 	}{
-		{"routed", slotPort.Routed, []string{"composed", "routed", "issues"}},
-		{"ready", slotPort.Ready, []string{"composed", "writes", "guarded", "joins", "routed", "issues"}},
+		{"routed", slotPort.Routed, []string{"routed", "issues"}},
+		{"ready", slotPort.Ready, []string{"writes", "guarded", "joins", "routed", "issues"}},
 	} {
 		home.asked = nil
 		if !tc.call() || !slices.Equal(home.asked, tc.all) {

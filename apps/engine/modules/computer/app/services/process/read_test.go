@@ -105,7 +105,6 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	h := newConnectorHarness(t)
 	stored := &commandfixture.Stored{}
 	h.journal = stored
-	h.d.Observe = observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("unused") })
 	h.l.Records["operation"] = &commandfixture.Record[*commandcap.Attempt]{
 		Settled: true,
 		Rested:  true,
@@ -172,9 +171,6 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 			t.Fatal(found, err)
 		}
 		return found
-	}
-	if _, err := h.c.cold(context.Background(), lease, query, missing()); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
-		t.Fatal("cold read without an observer")
 	}
 	h.d.Observe = observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("replaced") })
 	stored := &commandfixture.Stored{}

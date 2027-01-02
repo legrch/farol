@@ -42,7 +42,7 @@ type Capability struct {
 
 // New joins the root to one ledger after checking the required engines.
 func New(d Deps) (*Capability, error) {
-	if d.IDs == nil || d.Root.Complete() != nil {
+	if d.Root.Complete() != nil {
 		return nil, workspace.Unavailable()
 	}
 	o := &Capability{

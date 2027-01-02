@@ -55,10 +55,10 @@ type Deps struct {
 	Writes capabilityport.MutationOwners
 }
 
-// Complete refuses a root without its own identity, without a function its
-// owner calls later or without one of the write owners.
+// Complete refuses a root without its own identity or without one of the write
+// owners.
 func (r *Deps) Complete() error {
-	if r.ID == (RootID{}) || r.Identity == nil || r.Renew == nil || r.Authority == nil || r.Clock == nil || r.Fallback == nil || r.Gate == nil || !r.Ready() {
+	if r.ID == (RootID{}) || !r.Ready() {
 		return storeUnavailable()
 	}
 	if id := r.Identity.PublicationIdentity(); !identity.OperationID(id.ProfileID) || !identity.OperationID(id.OwnerID) || !identity.OperationID(id.ComputerID) {

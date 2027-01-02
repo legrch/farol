@@ -94,11 +94,6 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	for name, edit := range map[string]func(*ownerInputs){
 		"root":      func(d *ownerInputs) { d.ID = mutationcap.RootID{} },
 		"typed nil": func(d *ownerInputs) { d.ID = mutationcap.RootOf((*ownerRoot)(nil)) },
-		"identity":  func(d *ownerInputs) { d.Identity = nil },
-		"renew":     func(d *ownerInputs) { d.Renew = nil },
-		"authority": func(d *ownerInputs) { d.Authority = nil },
-		"clock":     func(d *ownerInputs) { d.Clock = nil },
-		"fallback":  func(d *ownerInputs) { d.Fallback = nil },
 		"profile": func(d *ownerInputs) {
 			d.Identity = computerfixture.Identity(func() authority.PublicationIdentity {
 				return authority.PublicationIdentity{
@@ -111,7 +106,6 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 		"native":     func(d *ownerInputs) { d.Writes.Native = nil },
 		"digester":   func(d *ownerInputs) { d.Writes.Digester = nil },
 		"claim set":  func(d *ownerInputs) { d.Claims = nil },
-		"claim":      func(d *ownerInputs) { d.Claim = nil },
 	} {
 		d := ownerDependencies(t)
 		edit(&d)

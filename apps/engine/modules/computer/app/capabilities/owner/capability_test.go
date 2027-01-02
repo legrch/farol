@@ -103,10 +103,6 @@ func composed(t *testing.T) *Capability {
 func TestNewNeedsACompleteRootAClaimAndItsSet(t *testing.T) {
 	for name, edit := range map[string]func(*inputs){
 		"root": func(d *inputs) { d.ID = mutationcap.RootID{} },
-		"gate": func(d *inputs) { d.Gate = nil },
-
-		"new ID": func(d *inputs) { d.IDs = nil },
-		"clock":  func(d *inputs) { d.Clock = nil },
 		"profile": func(d *inputs) {
 			d.Identity = identityStub(func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 		},

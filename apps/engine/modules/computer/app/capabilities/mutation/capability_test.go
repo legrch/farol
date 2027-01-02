@@ -326,7 +326,7 @@ func named(id string) bool {
 	return id != ""
 }
 
-func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
+func TestRootNeedsAnIdentityAndEveryWriteOwner(t *testing.T) {
 	bound := func(profile, owner, computer string) func(*Deps) {
 		return func(r *Deps) {
 			r.Identity = publicationIdentityStub(func() authority.PublicationIdentity {
@@ -341,12 +341,6 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 	for name, edit := range map[string]func(*Deps){
 		"root":       func(r *Deps) { r.ID = RootID{} },
 		"typed nil":  func(r *Deps) { r.ID = RootOf((*composingRoot)(nil)) },
-		"identity":   func(r *Deps) { r.Identity = nil },
-		"renew":      func(r *Deps) { r.Renew = nil },
-		"authority":  func(r *Deps) { r.Authority = nil },
-		"clock":      func(r *Deps) { r.Clock = nil },
-		"fallback":   func(r *Deps) { r.Fallback = nil },
-		"gate":       func(r *Deps) { r.Gate = nil },
 		"profile":    bound("", "owner", "computer"),
 		"owner":      bound("profile", "", "computer"),
 		"computer":   bound("profile", "owner", ""),

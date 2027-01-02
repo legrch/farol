@@ -314,7 +314,9 @@ func attempted(t *testing.T, workspace, path string) *writecap.Attempt {
 // refuses.
 func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
 	for name, remove := range map[string]func(*Deps){
-		"no ledger": func(d *Deps) { d.Writes = writecap.New(writecap.Deps{}) },
+		"no ledger": func(d *Deps) {
+			d.Writes = writecap.New(writecap.Deps{Writer: writerStub(func() writecap.Writer { return writecap.Writer{} })})
+		},
 		"no engine": func(d *Deps) { d.Engine = engineStub(func() capabilityport.MutationEngine { return nil }) },
 		"no clock":  func(d *Deps) { d.Clock = currentClockStub(func() clock.Clock { return nil }) },
 

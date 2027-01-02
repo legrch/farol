@@ -309,11 +309,12 @@ func compose(t *testing.T) *composed {
 	}))
 	c.owner.Initialize(ctx, false)
 	c.owner.Attach(documentcap.New(documentcap.Deps{
-		Root:  c.root,
-		Gate:  &sync.Mutex{},
-		Tasks: noTasks{c.file},
-		IDs:   connectorrpc.IDs{},
-		Now:   time.Now,
+		Root:      c.root,
+		Gate:      &sync.Mutex{},
+		Tasks:     noTasks{c.file},
+		Published: unheard{},
+		IDs:       connectorrpc.IDs{},
+		Now:       time.Now,
 	}))
 
 	records := c.owner
@@ -1029,3 +1030,8 @@ func (w writerHolds) HoldPublication(ctx context.Context) *capabilityport.HoldPu
 		Refused: refusal,
 	}
 }
+
+// unheard is a listener of publications that does nothing.
+type unheard struct{}
+
+func (unheard) Wake() {}

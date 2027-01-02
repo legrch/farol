@@ -16,8 +16,8 @@ import (
 
 // Deps are what the publications of the settings document need beside
 // their root. Gate is a lock of their own. Tasks derives what a publication
-// carries for the owner of the tasks, and Published, where it is given, is told
-// of each acknowledged one.
+// carries for the owner of the tasks, and Published is told of each
+// acknowledged one.
 type Deps struct {
 	Root capabilityport.DocumentPublication
 	// Gate is the lock of the served publication, under which nothing is called.

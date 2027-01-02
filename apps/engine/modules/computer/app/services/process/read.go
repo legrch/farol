@@ -63,7 +63,7 @@ func (on Slotted) ReadProcess(ctx context.Context, q ReadProcessQuery) (*ReadPro
 // settle retirement, or reconstruct a child. The fixed original seal selects
 // the physical workspace; a request supplies no roots or callbacks.
 func (c *Service) cold(ctx context.Context, lease *readLease, q ReadProcessQuery, found *capabilityport.FindCommandResult) (*ReadProcessResult, error) {
-	if !c.d.Commands.Ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
+	if !c.d.Commands.Ready() || lease == nil || ctx == nil ||
 		!c.valid(q.OperationID) || !c.valid(q.Handle) || !q.Window.Valid(true) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}

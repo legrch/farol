@@ -120,9 +120,6 @@ func New(d Deps) *Capability {
 }
 
 func (c *Capability) writer() Writer {
-	if c.d.Writer == nil {
-		return Writer{}
-	}
 	return c.d.Writer.WriterName()
 }
 

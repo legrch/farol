@@ -75,10 +75,6 @@ type slotHome[M any] struct {
 	root *Capability[M]
 }
 
-func (h *slotHome[M]) Composed() bool {
-	return h.root.d.Publications != nil
-}
-
 func (h *slotHome[M]) Writes() bool {
 	return h.root.d.Edits.WriterName().Serves()
 }

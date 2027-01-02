@@ -426,14 +426,6 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	}
 }
 
-func TestProjectWithoutAFilterIsUnavailable(t *testing.T) {
-	h := newConnectorHarness(t)
-	out := h.c.filter(context.Background(), "git status")
-	if out != output.ProjectCommand("git status", nil) {
-		t.Fatal("projection without a filter", out)
-	}
-}
-
 func TestRestrictedCommandDisplay(t *testing.T) {
 	for _, client := range []identity.Client{identity.ClaudeLocal, identity.ChatGPT} {
 		t.Run(string(client), func(t *testing.T) {

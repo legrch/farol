@@ -27,7 +27,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -138,13 +137,6 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 		if err := parts.Close(nil); err != nil || log.closed != 1 {
 			t.Fatal(name, "backend cleanup", err, log.closed)
 		}
-	}
-	// A composition with no owner at all is refused too.
-	shared := container.NewConnectorShared(context.Background(), accessrepo.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil)
-	defer shared.Close(nil)
-	c, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, nil, nil, nil, nil, nil, nil))
-	if c != nil || err == nil {
-		t.Fatal("no owner accepted", err)
 	}
 }
 
@@ -300,15 +292,6 @@ func TestConnectorTellsTheLogHowTheStopEnded(t *testing.T) {
 	c.Stopped(errors.New("one owner did not confirm"))
 	if !slices.Equal(log.stopped, []bool{true, false}) {
 		t.Fatal(log.stopped)
-	}
-}
-
-// Without a writer of the commands there is nothing to drain and every command
-// has ended.
-func TestAZeroConnectorHasNoCommands(t *testing.T) {
-	c := &container.ConnectorParts{}
-	if err := c.Commands().DrainProcesses(context.Background()); err != nil {
-		t.Fatal("a composition without a ledger drained", err)
 	}
 }
 

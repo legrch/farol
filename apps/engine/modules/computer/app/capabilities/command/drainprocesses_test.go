@@ -148,7 +148,7 @@ func TestDrainNeverRepeatsAnUnknownStop(t *testing.T) {
 }
 
 func TestDrainWithoutAnOwnerHasNothingToDo(t *testing.T) {
-	root := New(Deps{})
+	root := unowned()
 	if err := root.DrainProcesses(context.Background()); err != nil {
 		t.Fatal("a composition without a ledger drained", err)
 	}

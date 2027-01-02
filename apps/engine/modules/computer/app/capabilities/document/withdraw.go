@@ -75,9 +75,7 @@ func (w withdrawn) Publish(ctx context.Context, params peerport.PublishParams) (
 		served.Kind = settings.ServedGranted
 	}
 	d.serve(served)
-	if d.dependencies.Published != nil {
-		d.dependencies.Published.Wake()
-	}
+	d.dependencies.Published.Wake()
 	return true, nil
 }
 

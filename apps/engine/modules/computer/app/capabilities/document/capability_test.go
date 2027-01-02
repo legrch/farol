@@ -186,11 +186,12 @@ func newDocumented(t *testing.T) *documented {
 	d.owner = owner
 	operations := 0
 	d.Capability = New(Deps{
-		Root:  owner,
-		Gate:  &sync.Mutex{},
-		Tasks: d,
-		Now:   func() time.Time { return d.at },
-		IDs:   operationIDs(func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID }),
+		Published: listener(func() {}),
+		Root:      owner,
+		Gate:      &sync.Mutex{},
+		Tasks:     d,
+		Now:       func() time.Time { return d.at },
+		IDs:       operationIDs(func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID }),
 	})
 	return d
 }
