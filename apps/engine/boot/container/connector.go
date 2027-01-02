@@ -30,6 +30,7 @@ import (
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	observationclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/observation"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -165,7 +166,7 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 		Lifetime:       lifetime,
 		Cancel:         cancel,
 		Dial:           deps.dial,
-		Observe:        processclient.NewObserver(),
+		Observe:        observationclient.New(),
 		connectorPublications: connectorPublications{publicationcap.Session[*rootcap.Parts[map[string]envelope.Method]]{
 			Publications: base,
 			Projection:   deps.projection,
