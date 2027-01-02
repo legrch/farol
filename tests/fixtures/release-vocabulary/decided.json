@@ -854,7 +854,7 @@
       "added": ["computer_shell_input", "computer_shell_list"]
     },
     {
-      "why": "Two refusals of a change of what a local Claude may use: a folder that Farol itself has no access to, and access without a folder. The window asks again; the log only says why nothing was saved.",
+      "why": "Two refusals of a change of what a local Claude may use: a folder that is not among the approved ones, and access without a folder. The window asks again; the log only says why nothing was saved.",
       "added": ["CLAUDE_FOLDER_NOT_APPROVED", "CLAUDE_FOLDER_REQUIRED"]
     }
   ],
