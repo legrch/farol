@@ -150,6 +150,21 @@ vi.mock(
   },
 );
 
+// A lock that says it was lost: its holder cannot be ended from here.
+const lockFault = vi.hoisted(() => ({ lost: false }));
+vi.mock("../../tooling/file-lock.mjs", async (importOriginal) => {
+  const actual = await importOriginal();
+  const holdFileLock = async (...all) => {
+    const lock = await actual.holdFileLock(...all);
+    if (lock.state !== "locked") return lock;
+    return { ...lock, lost: async () => lockFault.lost || lock.lost() };
+  };
+  return { ...actual, holdFileLock };
+});
+afterEach(() => {
+  lockFault.lost = false;
+});
+
 describe("reading a whole signed app with scripted Apple tools", () => {
   const runtimePin = ELECTRON_RUNTIME.extractedTreeDigest;
   const tunnelPin = { ...TUNNEL_CLIENT };
@@ -520,7 +535,11 @@ describe("the signing stage", () => {
   it("refuses as a command an identity of another team", () => {
     const result = spawnSync(
       process.execPath,
-      ["tooling/sign-package.mjs", `--identity=${IDENTITY}`],
+      [
+        "tooling/sign-package.mjs",
+        `--identity=${IDENTITY}`,
+        "--notary-profile=farol-notary",
+      ],
       { encoding: "utf8" },
     );
     expect(result.status).toBe(1);
@@ -777,6 +796,43 @@ describe("the signing stage", () => {
     }
   });
 
+  // The same loss, but the other run publishes and removes its own record, so the
+  // name is free again.
+  it("sends nothing when another run has published meanwhile", async () => {
+    let arrived;
+    let go;
+    const looked = new Promise((resolve) => (arrived = resolve));
+    const paused = new Promise((resolve) => (go = resolve));
+    const slow = scriptedSigner();
+    let looks = 0;
+    const ended = expect(
+      stage(slow, {
+        checkout: async () => {
+          if (++looks === 1) {
+            arrived();
+            await paused;
+          }
+          return checkout;
+        },
+      }),
+    ).rejects.toThrow("SIGNED_OUTPUT_EXISTS");
+    await looked;
+    await fs.rm(`${work}.lock`);
+    const quick = scriptedSigner();
+    await stage(quick);
+    const published = await treeDigest(output);
+    go();
+    await ended;
+    expect(
+      quick.count("notarytool", "submit") + slow.count("notarytool", "submit"),
+    ).toBe(1);
+    await expect(fs.lstat(recordFile())).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    await expect(fs.lstat(work)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await treeDigest(output)).toBe(published);
+  });
+
   it("removes what an ended run left, unless its bytes were sent", async () => {
     const { pid } = spawnSync(process.execPath, ["-e", ""]);
     const of = (owner) => `run-${owner}-00000000-0000-4000-8000-000000000000`;
@@ -955,6 +1011,211 @@ describe("the signing stage", () => {
     const signer = scriptedSigner();
     await expect(stage(signer)).rejects.toThrow("SIGNED_OUTPUT_EXISTS");
     expect(signer.calls).toEqual([]);
+  });
+});
+
+describe("a rehearsal", () => {
+  const rehearse = (signer, options) =>
+    stage(signer, { rehearse: true, notaryProfile: undefined, ...options });
+  const absent = async (...targets) => {
+    for (const target of targets)
+      await expect(fs.lstat(target)).rejects.toMatchObject({ code: "ENOENT" });
+  };
+  const notary = (signer) =>
+    signer.calls.filter(([tool]) => tool === "notarytool");
+
+  it("leaves the signed app and its declaration, and asks the notary nothing", async () => {
+    const before = await treeDigest(source);
+    const signer = scriptedSigner();
+    const result = await rehearse(signer);
+    const signed = path.join(output, "Farol.app");
+    expect(result).toEqual({
+      rehearsal: true,
+      signedTreeSha256: await treeDigest(signed),
+      path: signed,
+    });
+    expect((await fs.readdir(output)).sort()).toEqual([
+      "Farol.app",
+      "signed-derivative.json",
+    ]);
+    expect(
+      (await readJSON(path.join(output, "signed-derivative.json"))).signed,
+    ).toBeDefined();
+    expect(signer.signed()).toHaveLength(INNER_COMPONENTS.length + 1);
+    expect(notary(signer)).toEqual([]);
+    expect(signer.calls.filter(([tool]) => tool !== "codesign")).toEqual([]);
+    await absent(recordFile(), work);
+    expect(await treeDigest(source)).toBe(before);
+  });
+
+  it("is followed by an ordinary run that signs and submits once", async () => {
+    await rehearse(scriptedSigner());
+    await fs.rm(output, { recursive: true });
+    const signer = scriptedSigner();
+    const artifact = await stage(signer);
+    expect(artifact.notarized).toBe(true);
+    expect(signer.signed()).toHaveLength(INNER_COMPONENTS.length + 1);
+    expect(signer.count("notarytool", "submit")).toBe(1);
+  });
+
+  it.each([
+    ["both modes", ["--rehearse", "--notary-profile=farol-notary"]],
+    ["neither mode", []],
+    ["a repeated rehearsal", ["--rehearse", "--rehearse"]],
+    ["a repeated profile", ["--notary-profile=one", "--notary-profile=two"]],
+    ["a repeated identity", ["--rehearse", `--identity=${IDENTITY}`]],
+    ["a value for the rehearsal", ["--rehearse=x"]],
+  ])("is refused as a command with %s", (_name, arguments_) => {
+    const result = spawnSync(
+      process.execPath,
+      ["tooling/sign-package.mjs", `--identity=${IDENTITY}`, ...arguments_],
+      { encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("SIGNING_ARGUMENT_INVALID\n");
+  });
+
+  it("is taken as a command, and holds to the pinned team", () => {
+    const result = spawnSync(
+      process.execPath,
+      ["tooling/sign-package.mjs", `--identity=${IDENTITY}`, "--rehearse"],
+      { encoding: "utf8" },
+    );
+    expect(result.stderr).toBe("SIGNING_IDENTITY_REFUSED\n");
+  });
+
+  it("takes no notary profile", async () => {
+    const signer = scriptedSigner();
+    await refused(signer, "SIGNING_ARGUMENT_INVALID", { rehearse: true });
+    expect(signer.calls).toEqual([]);
+  });
+
+  it.each([
+    ["of a submission", '{"state":"submitted","scratch":"SENT"}'],
+    ["that cannot be parsed", "not json"],
+    ["that cannot be read", null],
+  ])("is refused beside a record %s, and touches none", async (_name, text) => {
+    const { pid } = spawnSync(process.execPath, ["-e", ""]);
+    const sent = `run-${pid}-00000000-0000-4000-8000-000000000000`;
+    await fs.mkdir(path.join(work, sent), { recursive: true });
+    await fs.writeFile(path.join(work, sent, "kept"), "bytes");
+    if (text === null) await fs.mkdir(recordFile());
+    else await fs.writeFile(recordFile(), text.replace("SENT", sent));
+    const signer = scriptedSigner();
+    await expect(rehearse(signer)).rejects.toThrow(
+      "REHEARSAL_BESIDE_SUBMISSION",
+    );
+    expect(signer.calls).toEqual([]);
+    await absent(output);
+    expect(await fs.readdir(work)).toEqual([sent]);
+    expect(await fs.readdir(path.join(work, sent))).toEqual(["kept"]);
+    if (text === null) expect(await fs.readdir(recordFile())).toEqual([]);
+    else
+      expect(await fs.readFile(recordFile(), "utf8")).toBe(
+        text.replace("SENT", sent),
+      );
+  });
+
+  it("publishes no app that changed before the last look", async () => {
+    const rename = fs.rename.bind(fs);
+    const moved = vi
+      .spyOn(fs, "rename")
+      .mockImplementation(async (from, to) => {
+        await rename(from, to);
+        if (String(to).endsWith("/result/Farol.app"))
+          writeFileSync(path.join(to, RESOURCES, "shell.html"), "changed");
+      });
+    try {
+      await expect(rehearse(scriptedSigner())).rejects.toThrow(
+        "SIGNED_APP_CHANGED",
+      );
+    } finally {
+      moved.mockRestore();
+    }
+    await absent(output, work);
+  });
+
+  it.each([
+    [
+      "the declaration changed",
+      (result) =>
+        writeFileSync(path.join(result, "signed-derivative.json"), "{}"),
+    ],
+    [
+      "a file was added",
+      (result) => writeFileSync(path.join(result, "extra"), "extra"),
+    ],
+  ])(
+    "publishes nothing when %s after it was written",
+    async (_name, change) => {
+      const rename = fs.rename.bind(fs);
+      let done = false;
+      const moved = vi
+        .spyOn(fs, "rename")
+        .mockImplementation(async (from, to) => {
+          await rename(from, to);
+          if (String(to).endsWith("/result/signed-derivative.json")) {
+            change(path.dirname(to));
+            done = true;
+          }
+        });
+      try {
+        await expect(rehearse(scriptedSigner())).rejects.toThrow(
+          "SIGNED_APP_CHANGED",
+        );
+      } finally {
+        moved.mockRestore();
+      }
+      expect(done).toBe(true);
+      await absent(output, work);
+    },
+  );
+
+  it.each([
+    ["SIGNING_LOCK_LOST", "the lock is lost", () => (lockFault.lost = true)],
+    [
+      "CANDIDATE_SOURCE_NOT_EXACT",
+      "the checkout moved",
+      () => (checkout = { ...checkout, dirty: true }),
+    ],
+  ])("ends in %s when %s before the last look", async (code, _, change) => {
+    let looks = 0;
+    await expect(
+      rehearse(scriptedSigner(), {
+        checkout: async () => {
+          if (++looks === 2) await change();
+          return checkout;
+        },
+      }),
+    ).rejects.toThrow(code);
+    expect(looks).toBe(2);
+    await absent(output, work);
+  });
+
+  it("replaces no earlier result", async () => {
+    await fs.mkdir(output);
+    const signer = scriptedSigner();
+    await expect(rehearse(signer)).rejects.toThrow("SIGNED_OUTPUT_EXISTS");
+    expect(signer.calls).toEqual([]);
+    await fs.rmdir(output);
+    // One that appears meanwhile, which a rename would take when it is empty.
+    let looks = 0;
+    await expect(
+      rehearse(scriptedSigner(), {
+        checkout: async () => {
+          if (++looks === 2) await fs.mkdir(output);
+          return checkout;
+        },
+      }),
+    ).rejects.toThrow("SIGNED_OUTPUT_EXISTS");
+    expect(await fs.readdir(output)).toEqual([]);
+    await absent(work);
+  });
+
+  it("removes its scratch folder when signing fails", async () => {
+    const signer = scriptedSigner({ sign: () => null });
+    await expect(rehearse(signer)).rejects.toThrow("SIGNATURE_MISSING");
+    await absent(output, work, recordFile());
   });
 });
 

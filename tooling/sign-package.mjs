@@ -369,6 +369,9 @@ const VENDOR = async () => ({
  * call goes on with them. The caller of `work` is alone from the first look at it
  * until the end: a lock beside it, which no step here removes. A run whose lock was
  * lost without its knowledge still removes nothing of another run.
+ *
+ * With `rehearse`, no profile is taken, nothing is submitted and `output` gets the
+ * signed app and its declaration only, which is no signed package.
  */
 export async function signPackage(options) {
   const {
@@ -376,22 +379,27 @@ export async function signPackage(options) {
     output,
     identity,
     notaryProfile,
+    rehearse = false,
     team = SIGNING_TEAM_ID,
     updates = pinnedUpdates(),
-    run = toolRunner(),
+    run: tools = toolRunner(),
   } = options;
   pinnedTeam(team);
   signingIdentity(identity, team);
-  requireValue(
-    /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(notaryProfile ?? ""),
-    "NOTARY_PROFILE_INVALID",
-  );
+  if (rehearse)
+    requireValue(notaryProfile === undefined, "SIGNING_ARGUMENT_INVALID");
+  else
+    requireValue(
+      /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(notaryProfile ?? ""),
+      "NOTARY_PROFILE_INVALID",
+    );
+  const run = rehearse ? withoutNotary(tools) : tools;
   await fs.mkdir(path.dirname(work), { recursive: true });
   const lock = await holdFileLock(`${work}.lock`);
   requireValue(lock.state !== "busy", "SIGNING_BUSY");
   requireValue(lock.state === "locked", "SIGNING_LOCK_UNAVAILABLE");
   try {
-    return await signAlone({
+    return await (rehearse ? rehearseAlone : signAlone)({
       ...options,
       team,
       updates,
@@ -406,6 +414,14 @@ export async function signPackage(options) {
     await lock.release();
   }
 }
+
+/** A guard behind the rehearsal, which has no step that calls the notary. */
+const withoutNotary =
+  (run) =>
+  (tool, ...rest) => {
+    requireValue(tool !== "notarytool", "REHEARSAL_SUBMITTED_NOTHING");
+    return run(tool, ...rest);
+  };
 
 function ended(pid) {
   try {
@@ -440,10 +456,13 @@ async function removeEnded(work, file) {
       await fs.rm(path.join(work, name), { recursive: true, force: true });
 }
 
+const scratchOf = (work) =>
+  path.join(work, `run-${process.pid}-${randomUUID()}`);
+
 async function signAlone(options) {
   const { work } = options;
   const file = `${work}.notary.json`;
-  const scratch = path.join(work, `run-${process.pid}-${randomUUID()}`);
+  const scratch = scratchOf(work);
   try {
     return await signIn({ ...options, file, scratch });
   } finally {
@@ -456,21 +475,12 @@ async function signAlone(options) {
   }
 }
 
-async function signIn(options) {
-  const {
-    run,
-    work,
-    file,
-    scratch,
-    output,
-    team,
-    profile,
-    checkout,
-    alone,
-    treeSha256,
-    updates,
-  } = options;
-  requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
+/**
+ * The unsigned package read and, unless `earlier` gives the record of a
+ * submission, a copy of it signed and bound in `scratch`.
+ */
+async function signUnsigned(options, earlier) {
+  const { run, work, file, scratch, checkout, treeSha256, updates } = options;
   const source = await readUnsigned(
     options.source,
     options.candidate,
@@ -481,46 +491,104 @@ async function signIn(options) {
   const assertSource = async () =>
     assertExactSourceIdentity(await checkout(), source.artifact);
   await assertSource();
-  let record = await readSubmission(file, {
-    team,
-    source: source.artifact.artifactSha256,
-  });
+  const record = await earlier(source);
   await fs.mkdir(work, { recursive: true, mode: 0o700 });
   await removeEnded(work, file);
   await fs.mkdir(scratch, { mode: 0o700 });
-  if (record === null) {
-    const app = path.join(scratch, "Farol.app");
-    const context = {
-      ...options,
-      work: scratch,
-      app,
-      source,
-      signed: new Map(),
-    };
-    const tree = await signCopy(context);
-    await writeDurably(
-      path.join(scratch, "signed-derivative.json"),
-      json(await bind(context, tree, undefined)),
+  if (record !== null) return { source, assertSource, record };
+  const app = path.join(scratch, "Farol.app");
+  const context = {
+    ...options,
+    run,
+    work: scratch,
+    app,
+    source,
+    signed: new Map(),
+  };
+  const tree = await signCopy(context);
+  const derivative = json(await bind(context, tree, undefined));
+  await writeDurably(path.join(scratch, "signed-derivative.json"), derivative);
+  return { source, assertSource, record, app, tree, derivative };
+}
+
+/** The last look at signed bytes, right before they leave the scratch folder. */
+async function lastLook({ app, tree, assertSource, alone }) {
+  requireValue((await measureTree(app)).sha256 === tree, "SIGNED_APP_CHANGED");
+  await assertSource();
+  await alone();
+}
+
+/** Signs as `signIn` does, and stops before the notary. */
+async function rehearseAlone(options) {
+  const { work, output, alone } = options;
+  const file = `${work}.notary.json`;
+  const scratch = scratchOf(work);
+  try {
+    requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
+    const { assertSource, app, tree, derivative } = await signUnsigned(
+      { ...options, file, scratch },
+      async () => {
+        requireValue(!(await exists(file)), "REHEARSAL_BESIDE_SUBMISSION");
+        return null;
+      },
     );
+    const result = path.join(scratch, "result");
+    const signedApp = path.join(result, "Farol.app");
+    await fs.mkdir(result, { mode: 0o700 });
+    await fs.rename(app, signedApp);
+    await writeDurably(path.join(result, "signed-derivative.json"), derivative);
+    await fs.mkdir(path.dirname(output), { recursive: true });
+    requireValue(
+      same((await fs.readdir(result)).sort(), [
+        "Farol.app",
+        "signed-derivative.json",
+      ]) &&
+        (await fs.readFile(path.join(result, "signed-derivative.json"))).equals(
+          Buffer.from(derivative, "utf8"),
+        ),
+      "SIGNED_APP_CHANGED",
+    );
+    await lastLook({ app: signedApp, tree, assertSource, alone });
+    requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
+    await fs.rename(result, output);
+    return {
+      rehearsal: true,
+      signedTreeSha256: tree,
+      path: path.join(output, "Farol.app"),
+    };
+  } finally {
+    // Nothing of a rehearsal is sent, so all of its scratch folder is waste.
+    await fs.rm(scratch, { recursive: true, force: true });
+    await fs.rmdir(work).catch(() => undefined);
+  }
+}
+
+async function signIn(options) {
+  const { run, work, file, scratch, output, team, profile, alone, treeSha256 } =
+    options;
+  requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
+  const signed = await signUnsigned(options, (source) =>
+    readSubmission(file, { team, source: source.artifact.artifactSha256 }),
+  );
+  const { source, assertSource, tree: sealed } = signed;
+  let { record } = signed;
+  if (record === null)
     record = await submit({
       run,
       file,
       scratch,
-      app,
+      app: signed.app,
       profile,
       team,
       source: source.artifact.artifactSha256,
-      tree,
-      admit: async () => {
-        requireValue(
-          (await measureTree(app)).sha256 === tree,
-          "SIGNED_APP_CHANGED",
-        );
-        await assertSource();
-        await alone();
-      },
+      tree: sealed,
+      admit: () =>
+        lastLook({ app: signed.app, tree: sealed, assertSource, alone }),
+      // A run that lost its lock finds the record name free again once the
+      // other run has published and removed its own.
+      claimed: async () =>
+        requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS"),
     });
-  }
   settle({ run, profile }, record);
   // These bytes are bound, and these bytes are published.
   const sent = path.join(work, record.scratch);
@@ -597,14 +665,20 @@ async function signIn(options) {
 async function main(arguments_) {
   const options = {};
   for (const argument of arguments_) {
-    const [, name, value] =
-      /^--(identity|notary-profile)=(.+)$/u.exec(argument) ?? [];
+    const [, valued, value, flag] =
+      /^--(?:(identity|notary-profile)=(.+)|(rehearse))$/u.exec(argument) ?? [];
+    const name = valued ?? flag;
     requireValue(
       name !== undefined && options[name] === undefined,
       "SIGNING_ARGUMENT_INVALID",
     );
-    options[name] = value;
+    options[name] = value ?? true;
   }
+  const { rehearse = false } = options;
+  requireValue(
+    rehearse !== (options["notary-profile"] !== undefined),
+    "SIGNING_ARGUMENT_INVALID",
+  );
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   // Before anything is read: without the pinned team there is nothing to do.
   signingIdentity(options.identity, SIGNING_TEAM_ID);
@@ -632,7 +706,10 @@ async function main(arguments_) {
   const artifact = await signPackage({
     source: path.dirname(artifactFile),
     work: path.join(root, "_output/signing"),
-    output: path.join(root, "_output/signed"),
+    output: path.join(
+      root,
+      rehearse ? "_output/signing-rehearsal" : "_output/signed",
+    ),
     candidate: {
       artifactSha256: candidate.artifactSha256,
       buildId: candidate.buildId,
@@ -640,6 +717,7 @@ async function main(arguments_) {
     checkout,
     identity: options.identity,
     notaryProfile: options["notary-profile"],
+    rehearse,
     run: toolRunner(),
   });
   process.stdout.write(json(artifact));

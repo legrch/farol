@@ -80,7 +80,10 @@ function parsed(answer) {
   }
 }
 
-/** `admit` is asked last, when the archive is ready and nothing has left. */
+/**
+ * `admit` is asked last, when the archive is ready and nothing has left. `claimed`
+ * is asked once the record is this run's; if it refuses, that record goes.
+ */
 export async function submit({
   run,
   file,
@@ -91,6 +94,7 @@ export async function submit({
   source,
   tree,
   admit,
+  claimed,
 }) {
   const archive = path.join(scratch, "notary.zip");
   requireTool(
@@ -115,6 +119,13 @@ export async function submit({
   } catch (error) {
     if (error.code !== "EEXIST") throw error;
     throw new Error("NOTARY_RECORD_EXISTS", { cause: error });
+  }
+  try {
+    await claimed();
+  } catch (error) {
+    // Nothing was sent. A record that is no longer this one stays.
+    await forgetSubmission(file, record).catch(() => undefined);
+    throw error;
   }
   const answer = parsed(
     run("notarytool", [
