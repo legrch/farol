@@ -285,7 +285,8 @@ func TestLocalStopJoinsBeforeConnection(t *testing.T) {
 				time.Sleep(time.Minute)
 				synctest.Wait()
 				if action == "close" {
-					o.requireRan(t, "history.revoke", "lifetime.cancel", "guide.seal", "local.stop")
+					// The early stop is left at its bound.
+					o.requireRan(t, "history.revoke", "local.stop", "lifetime.cancel", "guide.seal", "local.stop")
 				} else {
 					o.requireRan(t, "handoff.retire", "guide.seal", "local.stop")
 				}

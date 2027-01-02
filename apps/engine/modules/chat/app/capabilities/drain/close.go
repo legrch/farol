@@ -22,9 +22,11 @@ func (c *Capability) Close() error {
 
 func (c *Capability) release() error {
 	d, ctx := c.deps, context.Background()
+	revoked := d.Chat.RevokeHistory(ctx)
+	c.stopLocalCommands()
 	// The arguments are run from the first to the last.
 	return errors.Join(
-		d.Chat.RevokeHistory(ctx),
+		revoked,
 		d.Run.CancelLifetime(ctx),
 		// Nothing is started or checked by itself any more.
 		d.Computer.SealGuide(ctx),
@@ -42,6 +44,15 @@ func (c *Capability) release() error {
 		c.handOver(),
 		d.Run.CloseProfile(ctx),
 	)
+}
+
+// stopLocalCommands stops local Claude while the run's lifetime, which collects
+// the ends of its commands, is still live. Its error is dropped: the stop after
+// the cancel joins the same worker and reports how it ended.
+func (c *Capability) stopLocalCommands() {
+	ctx, cancel := c.deps.Deadlines.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = c.deps.Computer.StopLocalConnector(ctx)
 }
 
 // withdrawAndCloseHandoff ends the access of a closing run before it waits for

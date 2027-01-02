@@ -2,6 +2,7 @@ package drain
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,8 +11,9 @@ import (
 
 // closeOrder is the order of a close: how the stop ended is told last.
 var closeOrder = []string{
-	// History reads are revoked while the lifetime is still live.
-	"history.revoke", "lifetime.cancel",
+	// History reads are revoked, and local Claude is stopped, while the lifetime
+	// is still live.
+	"history.revoke", "local.stop", "lifetime.cancel",
 	"guide.seal", "local.stop", "connection.close", "guide.close", "settings.retire",
 	// The handoff takes no more calls before the publication is withdrawn, and
 	// the publication is withdrawn before the end of the handoff is waited for.
@@ -28,6 +30,9 @@ func TestCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) {
 	steps := closeOrder[:len(closeOrder)-1]
 	// A failed tunnel would keep the store, which the next test covers.
 	want := slices.DeleteFunc(slices.Clone(steps), func(name string) bool { return name == "tunnel.close" })
+	// Of the two stops of local Claude only the later one is told.
+	early := slices.Index(want, "local.stop")
+	want = slices.Delete(want, early, early+1)
 	o := failing(want...)
 	c := o.capability()
 	closed := c.Close()
@@ -52,13 +57,50 @@ func TestCloseKeepsTheStoreWhereTheTunnelsEndIsNotConfirmed(t *testing.T) {
 	o.requireRan(t, slices.DeleteFunc(slices.Clone(closeOrder), func(name string) bool { return name == "store.close" })...)
 }
 
-// A close has no caller to bound it: only the seal of the contexts is bounded.
-func TestCloseBoundsTheSealOfTheContexts(t *testing.T) {
+// The stop of local Claude before the cancel tells nothing: the one after it
+// tells how the stop ended.
+func TestCloseTellsOnlyTheLaterStopOfLocalClaude(t *testing.T) {
+	unconfirmed := errors.New("local connector stop unconfirmed")
+	for name, failed := range map[string]int{
+		"the early stop": 1,
+		"the later stop": 2,
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := failing()
+			deps := o.dependencies()
+			stops := 0
+			var bounded []bool
+			deps.Computer = localStop{
+				owners: o,
+				stop: func(ctx context.Context) error {
+					stops++
+					_, has := ctx.Deadline()
+					bounded = append(bounded, has)
+					if stops == failed {
+						return unconfirmed
+					}
+					return nil
+				},
+			}
+			err := New(deps).Close()
+			if failed == 1 && err != nil || failed == 2 && !errors.Is(err, unconfirmed) {
+				t.Fatal(err)
+			}
+			if !slices.Equal(bounded, []bool{true, false}) {
+				t.Fatal("stops under a bound:", bounded)
+			}
+		})
+	}
+}
+
+// A close has no caller to bound it: only the early stop of local Claude and the
+// seal of the contexts are bounded.
+func TestCloseBoundsTheEarlyStopAndTheSealOfTheContexts(t *testing.T) {
 	o := failing()
 	if err := o.capability().Close(); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(o.bounds, []time.Duration{30 * time.Second}) {
+	if !slices.Equal(o.bounds, []time.Duration{5 * time.Second, 30 * time.Second}) {
 		t.Fatal("bounds", o.bounds)
 	}
 	for name, ctx := range o.contexts {

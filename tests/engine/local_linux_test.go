@@ -78,12 +78,10 @@ func (c *chat) toolNames() (names []string) {
 	return names
 }
 
-// Claude Code on this computer runs, reads and cancels commands in a folder once
-// the owner allows them, and nothing of Full access. Activity shows its calls.
-// When the owner takes the commands back its process ends, and the next one has
-// none.
-func TestLocalClaudeRunsCommandsInItsFolder(t *testing.T) {
-	t.Parallel()
+// claudeWithCommands is local Claude at work in the first folder, where the
+// owner allows it commands.
+func claudeWithCommands(t *testing.T) *chat {
+	t.Helper()
 	if os.Geteuid() == 0 {
 		t.Skip("NOT RUN: the fence refuses root")
 	}
@@ -94,7 +92,7 @@ func TestLocalClaudeRunsCommandsInItsFolder(t *testing.T) {
 	e.approve(fx.workspace, "write")
 	allowCommands(e)
 	allowClaude(e, "workspace")
-	c := &chat{
+	return &chat{
 		t:       t,
 		e:       e,
 		fx:      fx,
@@ -107,6 +105,28 @@ func TestLocalClaudeRunsCommandsInItsFolder(t *testing.T) {
 		largest: map[string]int{},
 		seen:    map[string]bool{},
 	}
+}
+
+// A desktop that is gone sends no Quit. The engine still confirms the end of the
+// command under way and leaves cleanly, and the next one starts.
+func TestTheDesktopVanishesWhileClaudesCommandRuns(t *testing.T) {
+	t.Parallel()
+	c := claudeWithCommands(t)
+	if started, _ := c.starts("sleep 60", false); started.Status != "ok" {
+		t.Fatalf("the command did not start: %s", started.raw)
+	}
+	c.e.end(t)
+	c.fx.start(t).end(t)
+}
+
+// Claude Code on this computer runs, reads and cancels commands in a folder once
+// the owner allows them, and nothing of Full access. Activity shows its calls.
+// When the owner takes the commands back its process ends, and the next one has
+// none.
+func TestLocalClaudeRunsCommandsInItsFolder(t *testing.T) {
+	t.Parallel()
+	c := claudeWithCommands(t)
+	e, fx := c.e, c.fx
 	commands := []string{"computer_shell_start", "computer_shell_read", "computer_shell_cancel"}
 	names := c.toolNames()
 	for _, name := range commands {
