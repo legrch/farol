@@ -11,13 +11,15 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem/internal/walk"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
-	"golang.org/x/sys/unix"
 )
 
 // `.git`, `commondir` and `gitdir` each hold one path line.
@@ -65,9 +67,9 @@ func GitMetadata(ctx context.Context, measured workspace.Root, historyApproved b
 
 func (s *metadataSearch) discover(ctx context.Context, measured workspace.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	if ctx == nil || !measuredRoot(measured) {
-		return nil, refusal("WORKSPACE_INVALID_REQUEST")
+		return nil, walk.Refusal("WORKSPACE_INVALID_REQUEST")
 	}
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return nil, err
 	}
 	first, firstErr := s.search(ctx, measured, historyApproved)
@@ -82,14 +84,14 @@ func (s *metadataSearch) discover(ctx context.Context, measured workspace.Root, 
 	// What was read, a refusal included, is reported only while the path still
 	// names the measured folder.
 	current, err := ObserveRoot(ctx, measured)
-	if stopped := cancelled(ctx); stopped != nil {
+	if stopped := walk.Cancelled(ctx); stopped != nil {
 		return nil, stopped
 	}
 	if err != nil || current != measured {
-		return nil, refusal("WORKSPACE_ROOT_CHANGED")
+		return nil, walk.Refusal("WORKSPACE_ROOT_CHANGED")
 	}
 	if !slices.Equal(stood, s.seen) || !sameAnswer(first, firstErr, result, searchErr) {
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
+		return nil, walk.Refusal("WORKSPACE_RACE_DETECTED")
 	}
 	return result, searchErr
 }
@@ -119,10 +121,10 @@ func (s *metadataSearch) search(ctx context.Context, measured workspace.Root, hi
 	// The reads below hang off this descriptor, so a tree that stood at the path
 	// only for the search is told apart from the measured one here.
 	if strconv.FormatUint(uint64(info.Dev), 10) != measured.Device || strconv.FormatUint(info.Ino, 10) != measured.Inode {
-		return nil, refusal("WORKSPACE_ROOT_CHANGED")
+		return nil, walk.Refusal("WORKSPACE_ROOT_CHANGED")
 	}
 	if !s.private(info) {
-		return nil, pathRefusal("root", "unsafe_root")
+		return nil, walk.PathRefusal("root", "unsafe_root")
 	}
 	s.stoodOn(info)
 	var entry unix.Stat_t
@@ -130,25 +132,25 @@ func (s *metadataSearch) search(ctx context.Context, measured workspace.Root, hi
 		if errors.Is(err, unix.ENOENT) {
 			return nil, nil
 		}
-		return nil, openAtError(err, "target")
+		return nil, walk.OpenAtError(err, "target")
 	}
 	dot := filepath.Join(measured.Path, ".git")
 	if entry.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return s.linked(ctx, root, measured.Path, dot)
 	}
-	primary, err := directory(root, ".git")
+	primary, err := walk.Directory(root, ".git")
 	if err != nil {
 		return nil, err
 	}
 	defer unix.Close(primary)
 	opened, err := descriptor.Stat(primary)
 	if err != nil || !s.private(opened) {
-		return nil, refusal("WORKSPACE_PATH_REFUSED")
+		return nil, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	s.stoodOn(opened)
 	// A disk that folds case also opens `.GIT`, which is not the path granted.
 	if physical, err := (profile.Native{}).PhysicalPath(primary); err != nil || physical != dot {
-		return nil, refusal("WORKSPACE_PATH_REFUSED")
+		return nil, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	if !historyApproved {
 		return nil, nil
@@ -169,7 +171,7 @@ func (s *metadataSearch) linked(ctx context.Context, root int, rootPath, dot str
 	line, named := strings.CutPrefix(text, "gitdir: ")
 	gitDirectory, ok := pointed(rootPath, line)
 	if !named || !ok {
-		return nil, refusal("WORKSPACE_PATH_REFUSED")
+		return nil, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	admin, err := s.directory(ctx, gitDirectory)
 	if err != nil {
@@ -181,7 +183,7 @@ func (s *metadataSearch) linked(ctx context.Context, root int, rootPath, dot str
 	}
 	commonDirectory, ok := pointed(gitDirectory, text)
 	if !ok {
-		return nil, refusal("WORKSPACE_PATH_REFUSED")
+		return nil, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	common, err := s.directory(ctx, commonDirectory)
 	if err != nil {
@@ -190,13 +192,13 @@ func (s *metadataSearch) linked(ctx context.Context, root int, rootPath, dot str
 	unix.Close(common)
 	worktrees := filepath.Dir(gitDirectory)
 	if filepath.Base(worktrees) != "worktrees" || filepath.Dir(worktrees) != commonDirectory {
-		return nil, refusal("WORKSPACE_PATH_REFUSED")
+		return nil, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	if text, err = s.text(admin, "gitdir"); err != nil {
 		return nil, err
 	}
 	if back, ok := pointed(gitDirectory, text); !ok || back != dot {
-		return nil, refusal("WORKSPACE_PATH_REFUSED")
+		return nil, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	return &authority.GitMetadata{
 		GitDirectory:    gitDirectory,
@@ -212,7 +214,7 @@ func (s *metadataSearch) directory(ctx context.Context, path string) (int, error
 	}
 	if !s.private(info) {
 		unix.Close(fd)
-		return -1, refusal("WORKSPACE_PATH_REFUSED")
+		return -1, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	s.stoodOn(info)
 	return fd, nil
@@ -235,30 +237,30 @@ func (s *metadataSearch) text(parent int, name string) (string, error) {
 	var listed unix.Stat_t
 	if err := unix.Fstatat(parent, name, &listed, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		if errors.Is(err, unix.ENOENT) {
-			return "", refusal("WORKSPACE_PATH_REFUSED")
+			return "", walk.Refusal("WORKSPACE_PATH_REFUSED")
 		}
-		return "", openAtError(err, "target")
+		return "", walk.OpenAtError(err, "target")
 	}
 	if listed.Mode&unix.S_IFMT == unix.S_IFLNK {
-		return "", pathRefusal("target", "link_not_supported")
+		return "", walk.PathRefusal("target", "link_not_supported")
 	}
 	if listed.Mode&unix.S_IFMT != unix.S_IFREG {
-		return "", refusal("WORKSPACE_NOT_A_FILE")
+		return "", walk.Refusal("WORKSPACE_NOT_A_FILE")
 	}
 	if s.listed != nil {
 		s.listed(name)
 	}
 	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return "", openAtError(err, "target")
+		return "", walk.OpenAtError(err, "target")
 	}
 	defer unix.Close(fd)
 	opened, err := descriptor.Stat(fd)
-	if err != nil || !stable(listed, opened) {
-		return "", refusal("WORKSPACE_RACE_DETECTED")
+	if err != nil || !walk.Stable(listed, opened) {
+		return "", walk.Refusal("WORKSPACE_RACE_DETECTED")
 	}
 	if !s.private(opened) {
-		return "", refusal("WORKSPACE_PATH_REFUSED")
+		return "", walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	s.seen = append(s.seen, witness{
 		device:   uint64(opened.Dev),
@@ -275,7 +277,7 @@ func (s *metadataSearch) text(parent int, name string) (string, error) {
 			continue
 		}
 		if err != nil {
-			return "", refusal("WORKSPACE_RACE_DETECTED")
+			return "", walk.Refusal("WORKSPACE_RACE_DETECTED")
 		}
 		if n == 0 {
 			break
@@ -283,10 +285,10 @@ func (s *metadataSearch) text(parent int, name string) (string, error) {
 		size += n
 	}
 	if size > maxMetadataBytes {
-		return "", refusal("WORKSPACE_FILE_TOO_LARGE")
+		return "", walk.Refusal("WORKSPACE_FILE_TOO_LARGE")
 	}
 	if !utf8.Valid(raw[:size]) {
-		return "", refusal("WORKSPACE_NOT_TEXT")
+		return "", walk.Refusal("WORKSPACE_NOT_TEXT")
 	}
 	return strings.TrimPrefix(string(raw[:size]), "\ufeff"), nil
 }
@@ -299,14 +301,14 @@ func spelledDirectory(ctx context.Context, path string) (int, unix.Stat_t, error
 	var info unix.Stat_t
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return -1, info, openAtError(err, "root")
+		return -1, info, walk.OpenAtError(err, "root")
 	}
 	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
-		if err := cancelled(ctx); err != nil {
+		if err := walk.Cancelled(ctx); err != nil {
 			unix.Close(fd)
 			return -1, info, err
 		}
-		child, err := directory(fd, part)
+		child, err := walk.Directory(fd, part)
 		unix.Close(fd)
 		if err != nil {
 			return -1, info, err
@@ -315,11 +317,11 @@ func spelledDirectory(ctx context.Context, path string) (int, unix.Stat_t, error
 	}
 	if physical, err := (profile.Native{}).PhysicalPath(fd); err != nil || physical != path {
 		unix.Close(fd)
-		return -1, info, refusal("WORKSPACE_PATH_REFUSED")
+		return -1, info, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	if info, err = descriptor.Stat(fd); err != nil {
 		unix.Close(fd)
-		return -1, info, refusal("WORKSPACE_PATH_REFUSED")
+		return -1, info, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	return fd, info, nil
 }
@@ -347,7 +349,7 @@ func metadataPath(value string) bool {
 
 // The request names a root this package can open again, with a whole identity.
 func measuredRoot(root workspace.Root) bool {
-	if _, err := components(root.Path, true, false); err != nil || !metadataPath(root.Path) {
+	if _, err := walk.Components(root.Path, true, false); err != nil || !metadataPath(root.Path) {
 		return false
 	}
 	_, deviceErr := strconv.ParseUint(root.Device, 10, 64)

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem/internal/walk"
 )
 
 // Digester implements the active JSON.stringify fingerprint, including raw
@@ -75,14 +76,14 @@ func requestBytes(input clientport.MutationDigestInput) ([]byte, error) {
 			ExpectedSHA256: v.ExpectedSHA256,
 		}
 	default:
-		return nil, refusal("WORKSPACE_INVALID_REQUEST")
+		return nil, walk.Refusal("WORKSPACE_INVALID_REQUEST")
 	}
 	return json.Marshal(record)
 }
 
 func (Digester) Digest(input clientport.MutationDigestInput) (string, error) {
 	if !mutation.Identifier(input.WorkspaceID, 160) || mutation.ValidateInput(input.Operation) != nil {
-		return "", refusal("WORKSPACE_INVALID_REQUEST")
+		return "", walk.Refusal("WORKSPACE_INVALID_REQUEST")
 	}
 	var b strings.Builder
 	b.WriteByte('[')

@@ -12,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"golang.org/x/sys/unix"
+	"github.com/legrch/farol/tests/support/rootfixture"
 )
 
 type metadataEntry struct {
@@ -170,7 +172,7 @@ func refused(t *testing.T, got *authority.GitMetadata, err error, code string) {
 	if got != nil {
 		t.Fatalf("a refusal published %+v", *got)
 	}
-	expectCode(t, err, code)
+	rootfixture.Code(t, err, code)
 }
 
 func TestGitMetadataGoldenRows(t *testing.T) {
@@ -213,7 +215,7 @@ func TestGitMetadataGoldenRows(t *testing.T) {
 				}
 				return
 			}
-			expectCode(t, err, code)
+			rootfixture.Code(t, err, code)
 		})
 	}
 	if classified != len(metadataRefusals) {

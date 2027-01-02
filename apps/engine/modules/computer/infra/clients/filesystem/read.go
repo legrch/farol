@@ -12,6 +12,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem/internal/walk"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
@@ -20,10 +21,10 @@ func (w *Client) Read(ctx context.Context, request clientport.ReadParams) (*clie
 }
 
 func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clientport.ReadResult, error) {
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return nil, err
 	}
-	parts, err := components(request.RelativePath, false, false)
+	parts, err := walk.Components(request.RelativePath, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -31,13 +32,13 @@ func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clie
 	if err != nil {
 		return nil, err
 	}
-	if p.denies(parts) || !p.permitsFile(request.RelativePath) {
-		return nil, pathRefusal("policy", "policy_denied")
+	if p.Denies(parts) || !p.PermitsFile(request.RelativePath) {
+		return nil, walk.PathRefusal("policy", "policy_denied")
 	}
 	if request.Range != nil && (request.Range.Length < 4 || request.Range.Length > maxReadBytes || request.Range.Offset > 9007199254740991) {
-		return nil, refusal("WORKSPACE_INVALID_REQUEST")
+		return nil, walk.Refusal("WORKSPACE_INVALID_REQUEST")
 	}
-	root, witness, err := openedRoot(request.Workspace)
+	root, witness, err := walk.OpenedRoot(request.Workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -46,12 +47,12 @@ func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clie
 	// tree this read opened: report it only if that tree is still the
 	// approved one, so a temporarily swapped tree cannot hide a file.
 	negative := func(err error) error {
-		if rootErr := recheckBinding(request.Workspace, witness); rootErr != nil {
+		if rootErr := walk.RecheckBinding(request.Workspace, witness); rootErr != nil {
 			return rootErr
 		}
 		return err
 	}
-	parent, err := walk(root, parts[:len(parts)-1])
+	parent, err := walk.Walk(root, parts[:len(parts)-1])
 	if err != nil {
 		return nil, negative(err)
 	}
@@ -59,19 +60,19 @@ func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clie
 	if w.beforeTarget != nil {
 		w.beforeTarget()
 	}
-	fd, before, err := regular(parent, parts[len(parts)-1])
+	fd, before, err := walk.Regular(parent, parts[len(parts)-1])
 	if err != nil {
 		return nil, negative(err)
 	}
 	defer unix.Close(fd)
 	if before.Size < 0 {
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
+		return nil, walk.Refusal("WORKSPACE_RACE_DETECTED")
 	}
 	var offset uint64
 	length := uint64(before.Size)
 	if request.Range == nil {
 		if length > maxReadBytes {
-			return nil, refusal("WORKSPACE_FILE_TOO_LARGE")
+			return nil, walk.Refusal("WORKSPACE_FILE_TOO_LARGE")
 		}
 	} else {
 		offset = request.Range.Offset
@@ -83,7 +84,7 @@ func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clie
 		}
 	}
 	if offset > math.MaxInt64 {
-		return nil, refusal("WORKSPACE_INVALID_REQUEST")
+		return nil, walk.Refusal("WORKSPACE_INVALID_REQUEST")
 	}
 	// A window of a file that can still be edited also names the digest of the
 	// whole file, which is then read once, so that the window is cut from the
@@ -106,19 +107,19 @@ func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clie
 	}
 	after, err := descriptor.Stat(fd)
 	if err != nil {
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
+		return nil, walk.Refusal("WORKSPACE_RACE_DETECTED")
 	}
-	if !stable(before, after) || after.Nlink != 1 {
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
+	if !walk.Stable(before, after) || after.Nlink != 1 {
+		return nil, walk.Refusal("WORKSPACE_RACE_DETECTED")
 	}
-	if err := recheckBinding(request.Workspace, witness); err != nil {
+	if err := walk.RecheckBinding(request.Workspace, witness); err != nil {
 		return nil, err
 	}
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return nil, err
 	}
 	if bytes.IndexByte(raw, 0) >= 0 {
-		return nil, refusal("WORKSPACE_NOT_TEXT")
+		return nil, walk.Refusal("WORKSPACE_NOT_TEXT")
 	}
 	start, end := 0, len(raw)
 	if request.Range != nil {
@@ -148,7 +149,7 @@ func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clie
 	}
 	payload := raw[start:end]
 	if !utf8.Valid(payload) {
-		return nil, refusal("WORKSPACE_NOT_TEXT")
+		return nil, walk.Refusal("WORKSPACE_NOT_TEXT")
 	}
 	text := payload
 	if offset+uint64(start) == 0 {
@@ -183,7 +184,7 @@ func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clie
 func readAt(ctx context.Context, fd int, offset int64, length int) ([]byte, error) {
 	out := make([]byte, length)
 	for read := 0; read < len(out); {
-		if err := cancelled(ctx); err != nil {
+		if err := walk.Cancelled(ctx); err != nil {
 			return nil, err
 		}
 		n, err := unix.Pread(fd, out[read:], offset+int64(read))
@@ -191,7 +192,7 @@ func readAt(ctx context.Context, fd int, offset int64, length int) ([]byte, erro
 			continue
 		}
 		if err != nil || n == 0 {
-			return nil, refusal("WORKSPACE_RACE_DETECTED")
+			return nil, walk.Refusal("WORKSPACE_RACE_DETECTED")
 		}
 		read += n
 	}

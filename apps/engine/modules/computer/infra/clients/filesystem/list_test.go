@@ -14,13 +14,14 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/rootfixture"
 )
 
 func TestMarkdownIsListedAndReadableAcrossRepeatedRequests(t *testing.T) {
-	d := fixture(t)
-	put(t, d, "README.md", []byte("# Known Markdown"))
-	put(t, d, "TODAY.md", []byte("# Today"))
-	put(t, d, "plain.txt", []byte("text"))
+	d := rootfixture.Descriptor(t)
+	rootfixture.Put(t, d, "README.md", []byte("# Known Markdown"))
+	rootfixture.Put(t, d, "TODAY.md", []byte("# Today"))
+	rootfixture.Put(t, d, "plain.txt", []byte("text"))
 	w := New(d.Root + "-home")
 	for generation := 0; generation < 100; generation++ {
 		listed, err := w.List(context.Background(), clientport.ListParams{
@@ -43,11 +44,12 @@ func TestMarkdownIsListedAndReadableAcrossRepeatedRequests(t *testing.T) {
 		}
 	}
 }
+
 func TestListOmitsDeniedLinksAndUnsupportedTypes(t *testing.T) {
-	d := fixture(t)
-	put(t, d, "visible.md", []byte("note"))
-	put(t, d, "private.md", []byte("hidden"))
-	put(t, d, "multiply.md", []byte("hard"))
+	d := rootfixture.Descriptor(t)
+	rootfixture.Put(t, d, "visible.md", []byte("note"))
+	rootfixture.Put(t, d, "private.md", []byte("hidden"))
+	rootfixture.Put(t, d, "multiply.md", []byte("hard"))
 	d.DeniedPaths = []string{"private.md"}
 	if err := os.Link(filepath.Join(d.Root, "multiply.md"), filepath.Join(d.Root, "second.md")); err != nil {
 		t.Fatal(err)
@@ -77,14 +79,15 @@ func TestListOmitsDeniedLinksAndUnsupportedTypes(t *testing.T) {
 		t.Fatalf("bad filtered list %+v", out)
 	}
 }
+
 func TestListHonorsCaseAndNormalizationDenials(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		deny string
 	}{{".SSH", ".ssh"}, {"Café", "Café"}, {"STRASSE", "Straße"}} {
 		t.Run(test.name, func(t *testing.T) {
-			d := fixture(t)
-			put(t, d, test.name, []byte("hidden"))
+			d := rootfixture.Descriptor(t)
+			rootfixture.Put(t, d, test.name, []byte("hidden"))
 			d.DeniedPaths = []string{test.deny}
 			out, err := New(d.Root+"-home").List(context.Background(), clientport.ListParams{
 				Workspace:    d,
@@ -100,14 +103,15 @@ func TestListHonorsCaseAndNormalizationDenials(t *testing.T) {
 				Workspace:    d,
 				RelativePath: test.name,
 			})
-			expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+			rootfixture.Code(t, err, "WORKSPACE_PATH_REFUSED")
 		})
 	}
 }
+
 func TestListBoundsAndDetectsDirectoryChange(t *testing.T) {
-	d := fixture(t)
+	d := rootfixture.Descriptor(t)
 	for i := 0; i <= workspace.ListLimit; i++ {
-		put(t, d, fmt.Sprintf("file-%03d.md", i), []byte("note"))
+		rootfixture.Put(t, d, fmt.Sprintf("file-%03d.md", i), []byte("note"))
 	}
 	out, err := New(d.Root+"-home").List(context.Background(), clientport.ListParams{
 		Workspace:    d,
@@ -120,7 +124,7 @@ func TestListBoundsAndDetectsDirectoryChange(t *testing.T) {
 		t.Fatalf("not bounded %+v", out)
 	}
 	w := New(d.Root + "-home")
-	w.afterRead = func() { put(t, d, "new.md", []byte("new")) }
+	w.afterRead = func() { rootfixture.Put(t, d, "new.md", []byte("new")) }
 	out, err = w.List(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: ".",
@@ -128,19 +132,19 @@ func TestListBoundsAndDetectsDirectoryChange(t *testing.T) {
 	if out != nil {
 		t.Fatal("mixed listing disclosed")
 	}
-	expectCode(t, err, "WORKSPACE_RACE_DETECTED")
+	rootfixture.Code(t, err, "WORKSPACE_RACE_DETECTED")
 	d.ExactFilePaths = []string{"file-000.md"}
 	_, err = New(d.Root+"-home").List(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: ".",
 	})
-	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+	rootfixture.Code(t, err, "WORKSPACE_PATH_REFUSED")
 }
 
 func TestListUsesCasefoldSortWithoutDenialAccentFolding(t *testing.T) {
-	d := fixture(t)
-	put(t, d, "Á.md", []byte("note"))
-	put(t, d, "B.md", []byte("note"))
+	d := rootfixture.Descriptor(t)
+	rootfixture.Put(t, d, "Á.md", []byte("note"))
+	rootfixture.Put(t, d, "B.md", []byte("note"))
 	out, err := New(d.Root+"-home").List(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: ".",
@@ -152,14 +156,15 @@ func TestListUsesCasefoldSortWithoutDenialAccentFolding(t *testing.T) {
 		t.Fatalf("changed list ordering %+v", out)
 	}
 }
+
 func TestMandatorySecretsStayHiddenWithoutOwnerExclusions(t *testing.T) {
-	d := fixture(t)
-	put(t, d, ".env", []byte("synthetic"))
-	put(t, d, "visible.md", []byte("visible"))
+	d := rootfixture.Descriptor(t)
+	rootfixture.Put(t, d, ".env", []byte("synthetic"))
+	rootfixture.Put(t, d, "visible.md", []byte("visible"))
 	if err := os.Mkdir(filepath.Join(d.Root, ".ssh"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	put(t, d, ".ssh/key", []byte("synthetic"))
+	rootfixture.Put(t, d, ".ssh/key", []byte("synthetic"))
 	w := New(d.Root + "-home")
 	listed, err := w.List(context.Background(), clientport.ListParams{
 		Workspace:    d,
@@ -176,14 +181,14 @@ func TestMandatorySecretsStayHiddenWithoutOwnerExclusions(t *testing.T) {
 			Workspace:    d,
 			RelativePath: name,
 		})
-		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+		rootfixture.Code(t, err, "WORKSPACE_PATH_REFUSED")
 	}
 	// The rule is about paths, it is not a search for secrets: an example in a
 	// folder is an ordinary file.
 	if err := os.Mkdir(filepath.Join(d.Root, "src"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	put(t, d, "src/.env.example", []byte("TOKEN=\n"))
+	rootfixture.Put(t, d, "src/.env.example", []byte("TOKEN=\n"))
 	if out, err := w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "src/.env.example",
@@ -191,28 +196,30 @@ func TestMandatorySecretsStayHiddenWithoutOwnerExclusions(t *testing.T) {
 		t.Fatal("an ordinary example refused", err)
 	}
 }
+
 func TestHomeStoresCannotBeChosenAsRootsOrReachedThroughEnclosingRoots(t *testing.T) {
-	d := fixture(t)
+	d := rootfixture.Descriptor(t)
 	home := filepath.Join(d.Root, "home")
 	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	put(t, d, "home/.ssh/key", []byte("synthetic"))
+	rootfixture.Put(t, d, "home/.ssh/key", []byte("synthetic"))
 	w := New(home)
 	_, err := w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "home/.ssh/key",
 	})
-	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+	rootfixture.Code(t, err, "WORKSPACE_PATH_REFUSED")
 	d.Root = filepath.Join(home, ".ssh")
 	_, err = w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "key",
 	})
-	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+	rootfixture.Code(t, err, "WORKSPACE_PATH_REFUSED")
 }
+
 func TestMandatoryAndOwnerPolicyBoundFailsWithoutDroppingExclusions(t *testing.T) {
-	d := fixture(t)
+	d := rootfixture.Descriptor(t)
 	// Eleven mandatory paths plus 54 distinct owner paths exceed the cap.
 	// Repository .npmrc follows its owner grant and is not a mandatory prefix.
 	for i := 0; i < 53; i++ {
@@ -229,7 +236,7 @@ func TestMandatoryAndOwnerPolicyBoundFailsWithoutDroppingExclusions(t *testing.T
 		Workspace:    d,
 		RelativePath: ".",
 	})
-	expectCode(t, err, "WORKSPACE_POLICY_TOO_LARGE")
+	rootfixture.Code(t, err, "WORKSPACE_POLICY_TOO_LARGE")
 }
 
 type overflowNames struct {
@@ -250,6 +257,7 @@ func (r *overflowNames) Readdirnames(count int) ([]string, error) {
 	}
 	return out, nil
 }
+
 func TestOverflowNeverClaimsAnArbitrarySortedSubset(t *testing.T) {
 	names, truncated, err := boundedNames(context.Background(), &overflowNames{remaining: 100001})
 	if err != nil || !truncated || len(names) != 0 {
@@ -258,5 +266,85 @@ func TestOverflowNeverClaimsAnArbitrarySortedSubset(t *testing.T) {
 	names, truncated, err = boundedNames(context.Background(), &overflowNames{remaining: 100000})
 	if err != nil || truncated || len(names) != 100000 {
 		t.Fatalf("exact bound lost %d %t %v", len(names), truncated, err)
+	}
+}
+
+// Real disposable native list evidence for the context operation's root proof.
+func TestContextBindingComesFromCheckedRootAndSelectedDirectory(t *testing.T) {
+	d := rootfixture.Descriptor(t)
+	if err := os.MkdirAll(filepath.Join(d.Root, "scope", "selected"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	approved := d.ApprovedRoot
+	d.Root = filepath.Join(d.Root, "scope")
+	out, err := New(d.Root+"-home").List(context.Background(), clientport.ListParams{
+		Workspace:    d,
+		RelativePath: "selected",
+	})
+	if err != nil || out == nil || out.Binding == nil {
+		t.Fatalf("binding: %v", err)
+	}
+	if out.Binding.RelativePath != "selected" || out.Binding.Root != d.Root || out.Binding.ApprovedRoot != approved || len(out.Entries) != 0 {
+		t.Fatalf("lost opened ancestor/narrowed root: %#v", out)
+	}
+	_, err = New(d.Root+"-home").List(context.Background(), clientport.ListParams{
+		Workspace:    d,
+		RelativePath: "missing",
+	})
+	rootfixture.Code(t, err, "WORKSPACE_NOT_FOUND")
+	if err := os.Symlink("selected", filepath.Join(d.Root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	out, err = New(d.Root+"-home").List(context.Background(), clientport.ListParams{
+		Workspace:    d,
+		RelativePath: "alias",
+	})
+	if out != nil {
+		t.Fatal("symlink returned root proof")
+	}
+	rootfixture.Code(t, err, "WORKSPACE_PATH_REFUSED")
+}
+
+func TestContextBindingIsDiscardedForNativeRacesAndReplacement(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		code        string
+		relative    string
+		replacement bool
+	}{
+		{"directory change", "WORKSPACE_RACE_DETECTED", ".", false},
+		{"selected root renamed", "WORKSPACE_RACE_DETECTED", ".", true},
+		{"ancestor replaced", "WORKSPACE_ROOT_CHANGED", "selected", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d := rootfixture.Descriptor(t)
+			if test.relative != "." {
+				if err := os.Mkdir(filepath.Join(d.Root, test.relative), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			w := New(d.Root + "-home")
+			w.afterRead = func() {
+				if test.replacement {
+					if err := os.Rename(d.Root, d.Root+"-old"); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { os.RemoveAll(d.Root + "-old") })
+					if err := os.Mkdir(d.Root, 0700); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					rootfixture.Put(t, d, "new.md", []byte("change"))
+				}
+			}
+			out, err := w.List(context.Background(), clientport.ListParams{
+				Workspace:    d,
+				RelativePath: test.relative,
+			})
+			if out != nil {
+				t.Fatal("stale native root proof disclosed")
+			}
+			rootfixture.Code(t, err, test.code)
+		})
 	}
 }
