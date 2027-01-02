@@ -144,6 +144,19 @@ case the notary answers in; Go reads no other. An answer that was lost is unknow
 tool never sends again, and only asks about a submission whose ID it has. The result
 has its final name only after step 13, so a half-done package cannot be taken for a signed one.
 
+## Rehearsal
+
+`node tooling/sign-package.mjs --identity=… --rehearse` tries the real certificate
+before anything goes to Apple. It takes the same lock, reads the same unsigned package,
+checks the same checkout and does steps 1 to 9. It never calls `notarytool` and takes no
+notary profile. The signed app and `signed-derivative.json` go to
+`_output/signing-rehearsal`, so that the app can be started.
+
+The result is no release: it is not notarized, has no ticket and no `artifact.json`.
+Remove the folder by hand after the trial; a second rehearsal stops with
+`SIGNED_OUTPUT_EXISTS` while it is there. Beside a submission record the rehearsal stops
+with `REHEARSAL_BESIDE_SUBMISSION` and leaves the record and its bytes as they are.
+
 ## Vendor bytes
 
 The raw package is proven first: the Electron tree against `ELECTRON_RUNTIME`, the

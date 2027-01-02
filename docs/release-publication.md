@@ -200,9 +200,13 @@ Mac that holds the certificate and the update key:
 1. [Build Sparkle and write `updates.json`](development/sparkle.md), with the
    release feed URL.
 2. `task package -- --launcher=native --updates=/absolute/updates.json --go-inputs=/absolute/inputs.json`.
-3. `node tooling/sign-package.mjs --identity=… --notary-profile=…`
+3. `node tooling/sign-package.mjs --identity=… --rehearse`
+   ([what it does](reference/modules/release/signed-package.md#rehearsal)). Start
+   `_output/signing-rehearsal/Farol.app` on a disposable profile, then remove the
+   folder.
+4. `node tooling/sign-package.mjs --identity=… --notary-profile=…`
    ([what it does](reference/modules/release/signed-package.md#order)).
-4. Prepare the assets, [make and check the feed](development/appcast.md) in the
+5. Prepare the assets, [make and check the feed](development/appcast.md) in the
    order given [above](#preparing-public-release-assets).
 
 ## Private qualified draft publication (D31)
