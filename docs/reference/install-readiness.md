@@ -8,6 +8,6 @@ Source tests and fixtures do not prove these. Each needs a real Mac and the sign
 - [ ] **Folder and microphone permissions.** macOS asks at most once, and the permissions stay after an update to the next signed version.
 - [ ] **Offline Gatekeeper.** A downloaded copy opens with no network.
 - [ ] **Update.** One signed version updates to the next signed version, both on Quit and by **Restart and Update**.
-- [ ] **No old copy left.** After the update there is one Farol on the Mac, and `installed-updates` of the production profile is gone two minutes after a start.
+- [ ] **No old copy left.** After the update there is one Farol on the Mac, and `installed-updates` of the production profile is gone a few minutes after a start.
 
 [Signed package](modules/release/signed-package.md) · [Updating on Quit](modules/release/update.md) · [Technical references](README.md)

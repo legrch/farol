@@ -263,12 +263,12 @@ This source change performs no staging, tag push, dispatch or publication.
      --notes "Signed with Developer ID and notarized by Apple." \
      "<qualified-output>/Farol-<version>-darwin-arm64.zip" \
      "<qualified-output>/farol-release.json" \
-     "<qualified-output>/SHA256SUMS"
+     "<qualified-output>/SHA256SUMS" \
+     "<qualified-output>/appcast.xml"
    ```
 
-   A signed release is a stable one. Use a title and notes that say so, omit
-   `--prerelease`, and name `"<qualified-output>/appcast.xml"` as the fourth
-   file.
+   A signed release is a stable one, so `--prerelease` is absent. An unsigned
+   release has no `appcast.xml`.
 
 4. Hash the unmodified qualified local `farol-release.json` with SHA256. After
    the tag build succeeds and the staged draft identities are verified, select
