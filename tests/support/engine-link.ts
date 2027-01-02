@@ -4,7 +4,7 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { performance } from "node:perf_hooks";
 
-import { Decoder } from "../../apps/desktop/engine/bridge/frame";
+import { Decoder } from "../../apps/desktop/engine/bridge/channel/frame";
 import type { Request, Response } from "../../apps/desktop/engine/bridge/wire";
 
 /** One request the client wrote, and how long its answer took. */

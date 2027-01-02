@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
@@ -104,7 +105,7 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 	// Without evidence an earlier operation needs its original checkpoint.
 	check(t, removeAll(s.layout.Completion(binding, "operation-1")))
 	want("operation-1", true)
-	check(t, removeAll(Keyed(s.layout.Checkpoints(binding), "checkpoint-1")))
+	check(t, removeAll(disk.Keyed(s.layout.Checkpoints(binding), "checkpoint-1")))
 	want("operation-1", false)
 	// The head's own operation is accepted without evidence.
 	check(t, removeAll(s.layout.Completion(binding, "operation-2")))

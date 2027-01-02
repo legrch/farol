@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -144,7 +145,7 @@ func TestTheEndOfTheServiceEndsTheCheck(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, w, p := probes(t, overARoute(t))
 		// The refusal of a check that was given up is no row either.
-		p.refused = &settings.SchemaRefusal{
+		p.refused = &proof.SchemaRefusal{
 			Proof: "base",
 			Code:  "LACKING",
 		}

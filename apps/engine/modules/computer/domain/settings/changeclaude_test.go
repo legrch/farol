@@ -7,16 +7,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func TestChangeClaudeLeavesTheOriginalBytes(t *testing.T) {
-	before := rich(t)
+	before := documentfixture.Rich(t)
 	raw := document.File(before)
 	same, err := ChangeClaude(claude.Default())(before)
 	if err != nil || same != before || !bytes.Equal(document.File(same), raw) {
 		t.Fatal("default changed the document", err)
 	}
-	folders := []claude.Folder{{WorkspaceID: docFolder, Access: authority.WriteAccess}}
+	folders := []claude.Folder{{WorkspaceID: documentfixture.Folder, Access: authority.WriteAccess}}
 	save := ChangeClaude(claude.Grant{
 		Enabled:  true,
 		Folders:  folders,

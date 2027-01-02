@@ -8,7 +8,10 @@ import {
   RequestNotSentError,
 } from "../../apps/desktop/engine/bridge/errors.ts";
 import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings.ts";
-import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
+import {
+  Decoder,
+  frame,
+} from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import {
   validate,
   maxFrameBytes,

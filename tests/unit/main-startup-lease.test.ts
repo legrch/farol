@@ -43,7 +43,7 @@ describe("main startup ordering", () => {
     );
     // The window is followed from before it is first shown.
     inOrder(
-      readFileSync(path.resolve("apps/desktop/boot/present.ts"), "utf8"),
+      readFileSync(path.resolve("apps/desktop/boot/window/present.ts"), "utf8"),
       ["followMainWindow({", "done.ensureWindow);"],
     );
     // Quit is armed before the window, and signals with it.

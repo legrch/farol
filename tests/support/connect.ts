@@ -7,7 +7,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { configuredLine } from "../e2e/lib/configured-mcp.mjs";
-import { Decoder } from "../../apps/desktop/engine/bridge/frame.ts";
+import { Decoder } from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import type {
   SettingsDocumentAnswer,
   ComputerConnectorConnected,

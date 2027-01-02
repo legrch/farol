@@ -6,7 +6,7 @@ import {
 } from "../ipc/configuration/contract";
 import type { AuthorityReply } from "../engine/bridge/computer/authority";
 import type { ComputerAuthorityCodex } from "../engine/bridge/wire";
-import { notSaved, unrecordedEffect } from "./connector/unrecorded";
+import { notSaved, unrecordedEffect } from "./connector/command/unrecorded";
 import type {
   AuthorityEffect,
   DesktopAuthority,

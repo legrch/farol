@@ -4,7 +4,10 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
 import { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import { DESKTOP_CORE_STARTUP_TIMEOUT_MS } from "../../apps/desktop/engine/host.ts";
-import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
+import {
+  Decoder,
+  frame,
+} from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import type { Request } from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Serialized in-memory child pipes test host composition correlation, not a

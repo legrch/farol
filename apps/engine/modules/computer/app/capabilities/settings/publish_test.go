@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -39,7 +40,7 @@ func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T
 
 // behind holds a measurement that no publication has carried.
 func behind(s *Capability, digest string) {
-	s.measured.enabled, s.measured.held = true, &settings.Controls{ExecutableSHA256: digest}
+	s.measured.enabled, s.measured.held = true, &proof.Controls{ExecutableSHA256: digest}
 }
 
 // A measurement the served publication lacks travels with the change that states

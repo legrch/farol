@@ -3,10 +3,12 @@ package settings
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func TestALoadWithdrawsWhatAnOlderBuildLeft(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	if Withdrawable(d) || Floor(d, Withdrawn(d), 0) != 0 {
 		t.Fatal("a current document")
 	}

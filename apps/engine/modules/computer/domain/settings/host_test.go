@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func checked(d *document.Object) Host {
@@ -24,9 +24,9 @@ func checked(d *document.Object) Host {
 }
 
 func TestCheckingTheSameHostKeepsWhatItProved(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	host := checked(d)
-	next := made(t, RecordHost(host, docTime), d)
+	next := documentfixture.Made(t, RecordHost(host, documentfixture.Time), d)
 	if next.Count("nativeHosts.generation") != 2 || next.At("nativeHosts.taskRoute") == nil ||
 		next.At("nativeHosts.codex.agentVerification") == nil || next.Count("revision") != 11 {
 		t.Fatalf("%s", document.Compact(next.At("nativeHosts")))
@@ -37,10 +37,10 @@ func TestCheckingTheSameHostKeepsWhatItProved(t *testing.T) {
 }
 
 func TestAnotherBuildDropsWhatTheHostProved(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	host := checked(d)
 	host.BuildID = strings.Repeat("d", 64)
-	next := made(t, RecordHost(host, docTime), d)
+	next := documentfixture.Made(t, RecordHost(host, documentfixture.Time), d)
 	if next.Count("nativeHosts.generation") != 3 || next.Get("nativeHosts.codex.liveVerification") != nil ||
 		next.Get("nativeHosts.codex.agentVerification") != nil || next.Text("setup.hosts.needsAction") != "Run the live Codex host check." {
 		t.Fatalf("%s", document.Compact(next.At("nativeHosts")))
@@ -51,12 +51,12 @@ func TestAnotherBuildDropsWhatTheHostProved(t *testing.T) {
 }
 
 func TestAFailedCheckLeavesNothingUnknown(t *testing.T) {
-	d := rich(t)
-	next := made(t, HostFailed("unreachable", ""), d)
+	d := documentfixture.Rich(t)
+	next := documentfixture.Made(t, HostFailed("unreachable", ""), d)
 	if next.Flag("setup.hosts.outcomeUnknown") || next.Text("setup.hosts.recovery") != "" || next.Count("revision") != 11 {
 		t.Errorf("%s", document.Compact(next.At("setup.hosts")))
 	}
-	cleared := made(t, ClearHost, d)
+	cleared := documentfixture.Made(t, ClearHost, d)
 	if cleared.Get("nativeHosts.codex") != nil || cleared.Count("nativeHosts.generation") != 3 {
 		t.Fatal("clear")
 	}
@@ -75,11 +75,11 @@ func unproven(t *testing.T, d *document.Object, path string) Host {
 	host := checked(d)
 	host.ExecutablePath, host.Version, host.ExecutableSHA256 = path, "0.177.4", strings.Repeat("f", 64)
 	witness := func(code string) *document.Object {
-		return document.New(kv("executablePath", path), kv("executableSha256", host.ExecutableSHA256),
-			kv("baseSchemaSha256", host.SchemaSHA256), kv("status", "unavailable"), kv("code", code))
+		return document.New(document.PairOf("executablePath", path), document.PairOf("executableSha256", host.ExecutableSHA256),
+			document.PairOf("baseSchemaSha256", host.SchemaSHA256), document.PairOf("status", "unavailable"), document.PairOf("code", code))
 	}
-	host.TaskSource = document.New(kv("handoff", witness("CODEX_HOST_HANDOFF_UNAVAILABLE")),
-		kv("followup", witness("CODEX_HOST_HANDOFF_UNAVAILABLE")))
+	host.TaskSource = document.New(document.PairOf("handoff", witness("CODEX_HOST_HANDOFF_UNAVAILABLE")),
+		document.PairOf("followup", witness("CODEX_HOST_HANDOFF_UNAVAILABLE")))
 	return host
 }
 
@@ -96,24 +96,24 @@ func proven(d *document.Object, path, sha string) Host {
 }
 
 func TestAnUnprovenVersionKeepsTheOwnersRouteUntilAProvenOne(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	route := string(document.Compact(d.At("nativeHosts.taskRoute")))
-	held := made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), d)
+	held := documentfixture.Made(t, RecordHost(unproven(t, d, "/opt/codex"), documentfixture.Time), d)
 	if string(document.Compact(held.At("nativeHosts.taskRoute"))) != route || held.Count("nativeHosts.generation") != 3 {
 		t.Fatalf("%s", document.Compact(held.At("nativeHosts")))
 	}
 	// The record the next write makes of it keeps it too.
-	saved, err := Publication(d, RecordHost(unproven(t, d, "/opt/codex"), docTime), Write{Fresh: true})
+	saved, err := Publication(d, RecordHost(unproven(t, d, "/opt/codex"), documentfixture.Time), Write{Fresh: true})
 	if err != nil || string(document.Compact(saved.At("nativeHosts.taskRoute"))) != route {
 		t.Fatal(err, string(document.Compact(saved.At("nativeHosts"))))
 	}
 	// Checking the same unproven version again moves nothing.
-	again := made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), saved)
+	again := documentfixture.Made(t, RecordHost(unproven(t, d, "/opt/codex"), documentfixture.Time), saved)
 	if again.Count("nativeHosts.generation") != 3 || string(document.Compact(again.At("nativeHosts.taskRoute"))) != route {
 		t.Fatalf("%s", document.Compact(again.At("nativeHosts")))
 	}
 	// A version that is proven takes the route back as the owner saved it.
-	back := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), saved)
+	back := documentfixture.Made(t, RecordHost(proven(d, "/opt/codex", "9"), documentfixture.Time), saved)
 	restored := back.At("nativeHosts.taskRoute")
 	if restored.Count("hostGeneration") != back.Count("nativeHosts.generation") || back.Count("nativeHosts.generation") != 4 ||
 		string(document.Compact(restored.With("hostGeneration", float64(2)))) != route {
@@ -128,25 +128,25 @@ func TestAnUnprovenVersionKeepsTheOwnersRouteUntilAProvenOne(t *testing.T) {
 // choose it again, proven or not, and going back to the first does not return it.
 func TestARouteSetAsideIsNotTakenToAnotherFile(t *testing.T) {
 	const elsewhere = "/opt/codex-0.177.5/codex"
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	for name, aside := range map[string]*document.Object{
-		"unproven": made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), d),
-		"failed":   made(t, HostFailed("unreachable", ""), d),
+		"unproven": documentfixture.Made(t, RecordHost(unproven(t, d, "/opt/codex"), documentfixture.Time), d),
+		"failed":   documentfixture.Made(t, HostFailed("unreachable", ""), d),
 	} {
 		for check, host := range map[string]Host{
 			"proven":   proven(d, elsewhere, "9"),
 			"unproven": unproven(t, d, elsewhere),
 		} {
-			other := made(t, RecordHost(host, docTime), aside)
+			other := documentfixture.Made(t, RecordHost(host, documentfixture.Time), aside)
 			if other.Get("nativeHosts.taskRoute") != nil {
 				t.Fatal(name, check, string(document.Compact(other.At("nativeHosts"))))
 			}
-			back := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), other)
+			back := documentfixture.Made(t, RecordHost(proven(d, "/opt/codex", "9"), documentfixture.Time), other)
 			if back.Get("nativeHosts.taskRoute") != nil {
 				t.Fatal(name, check, "returned", string(document.Compact(back.At("nativeHosts"))))
 			}
 		}
-		same := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), aside)
+		same := documentfixture.Made(t, RecordHost(proven(d, "/opt/codex", "9"), documentfixture.Time), aside)
 		if route := same.At("nativeHosts.taskRoute"); route == nil ||
 			route.Count("hostGeneration") != same.Count("nativeHosts.generation") ||
 			route.Count("expiresAt") != d.At("nativeHosts.taskRoute").Count("expiresAt") {
@@ -159,7 +159,7 @@ func TestARouteSetAsideIsNotTakenToAnotherFile(t *testing.T) {
 // checked, or is known to be gone.
 func TestWhichHostMayReplaceAProvenOne(t *testing.T) {
 	const elsewhere = "/opt/codex-0.177.4/codex"
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	at := func(host Host, selected, missing string) Host {
 		host.SelectedPath, host.MissingPath = selected, missing
 		return host
@@ -167,7 +167,7 @@ func TestWhichHostMayReplaceAProvenOne(t *testing.T) {
 	less := unproven(t, d, elsewhere)
 	silent := less
 	silent.TaskSource = nil
-	failed := made(t, HostFailed("unreachable", ""), d)
+	failed := documentfixture.Made(t, HostFailed("unreachable", ""), d)
 	for name, row := range map[string]struct {
 		saved   *document.Object
 		host    Host
@@ -183,11 +183,11 @@ func TestWhichHostMayReplaceAProvenOne(t *testing.T) {
 		"a link to the saved file":                {d, at(unproven(t, d, "/opt/codex"), "/opt/link", ""), false},
 		"the saved path, now a link to elsewhere": {d, at(less, "/opt/codex", ""), false},
 		"over one whose check failed":             {failed, at(less, elsewhere, ""), false},
-		"over an unproven one":                    {made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), d), at(less, elsewhere, ""), false},
+		"over an unproven one":                    {documentfixture.Made(t, RecordHost(unproven(t, d, "/opt/codex"), documentfixture.Time), d), at(less, elsewhere, ""), false},
 		"over one without a source":               {d.With("nativeHosts.codex.taskSource", nil), at(less, elsewhere, ""), false},
-		"over none":                               {made(t, ClearHost, d), at(less, elsewhere, ""), false},
+		"over none":                               {documentfixture.Made(t, ClearHost, d), at(less, elsewhere, ""), false},
 	} {
-		next, err := RecordHost(row.host, docTime)(row.saved)
+		next, err := RecordHost(row.host, documentfixture.Time)(row.saved)
 		if row.refused {
 			if !errors.Is(err, domain.ErrHostIncompatible) || next != nil {
 				t.Error(name, err)
@@ -203,7 +203,7 @@ func TestWhichHostMayReplaceAProvenOne(t *testing.T) {
 // A failed check counts against the saved Codex only where it was of its file,
 // under whatever name, and where nothing is saved.
 func TestAFailedCheckOfAnotherFileSaysNothingOfTheSavedOne(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	for name, row := range map[string]struct {
 		saved     *document.Object
 		selected  string
@@ -216,7 +216,7 @@ func TestAFailedCheckOfAnotherFileSaysNothingOfTheSavedOne(t *testing.T) {
 		"another file":                  {d, "/opt/other", "/opt/other", false},
 		"another file, not known where": {d, "/opt/other", "", false},
 		"a check of what is saved":      {d, "", "", true},
-		"no saved file":                 {made(t, ClearHost, d), "/opt/other", "/opt/other", true},
+		"no saved file":                 {documentfixture.Made(t, ClearHost, d), "/opt/other", "/opt/other", true},
 	} {
 		next, err := OfSavedHost(row.selected, row.canonical, HostFailed("unsupported", "0.177.4"))(row.saved)
 		if err != nil || (next != row.saved) != row.counts {
@@ -226,22 +226,22 @@ func TestAFailedCheckOfAnotherFileSaysNothingOfTheSavedOne(t *testing.T) {
 }
 
 func TestAProvenHostThatReplacesAProvenOneDropsItsRoute(t *testing.T) {
-	d := rich(t)
-	next := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), d)
+	d := documentfixture.Rich(t)
+	next := documentfixture.Made(t, RecordHost(proven(d, "/opt/codex", "9"), documentfixture.Time), d)
 	if next.Get("nativeHosts.taskRoute") != nil {
 		t.Fatalf("%s", document.Compact(next.At("nativeHosts")))
 	}
 }
 
 func TestAnUnsupportedHostKeepsTheRouteSetAside(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	held, err := Publication(d, HostFailed("unsupported", "0.177.4"), Write{Fresh: true})
 	if err != nil || held.At("nativeHosts.taskRoute") == nil || held.Get("nativeHosts.codex.taskSource") != nil ||
 		held.At("nativeHosts.taskRoute").Count("hostGeneration") == held.Count("nativeHosts.generation") {
 		t.Fatal(err, string(document.Compact(held.At("nativeHosts"))))
 	}
 	// Nor does a check that could not run remove it.
-	lost := made(t, HostFailed("unreachable", ""), d)
+	lost := documentfixture.Made(t, HostFailed("unreachable", ""), d)
 	if source(lost).At("nativeHosts.taskRoute") == nil {
 		t.Fatalf("%s", document.Compact(lost.At("nativeHosts")))
 	}
@@ -250,7 +250,7 @@ func TestAnUnsupportedHostKeepsTheRouteSetAside(t *testing.T) {
 		"":                      "This Codex version is not supported yet.",
 		strings.Repeat("9", 81): "This Codex version is not supported yet.",
 	} {
-		if got := made(t, HostFailed("unsupported", version), d).Text("setup.hosts.unavailable"); got != sentence {
+		if got := documentfixture.Made(t, HostFailed("unsupported", version), d).Text("setup.hosts.unavailable"); got != sentence {
 			t.Error(got)
 		}
 	}

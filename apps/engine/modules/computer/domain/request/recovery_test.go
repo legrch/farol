@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 func ordinary(a *Asked, r *Receipt) Operation {
@@ -78,7 +78,7 @@ func TestOutstanding(t *testing.T) {
 	}
 	codex := Effect{
 		Command: `{"kind":"host.verify-codex"}`,
-		Codex:   &settings.CodexChoice{},
+		Codex:   &proof.CodexChoice{},
 	}
 	guide := func(q *access.Request, state, step string) Operation {
 		op := Operation{Guide: q}

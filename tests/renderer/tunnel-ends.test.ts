@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createConnectorCommands } from "../../apps/desktop/computer/connector/command";
+import { createConnectorCommands } from "../../apps/desktop/computer/connector/command/command";
 import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";

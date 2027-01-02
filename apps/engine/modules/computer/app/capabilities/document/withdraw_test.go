@@ -10,6 +10,7 @@ import (
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -20,7 +21,7 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 		t.Fatal("something is served before a publication")
 	}
 	// What was measured travels as it is given, and nothing where nothing is.
-	serve := func(saved *document.Object, measured *settings.Controls) settings.Served {
+	serve := func(saved *document.Object, measured *proof.Controls) settings.Served {
 		t.Helper()
 		acknowledged, err := d.publish(t, saved, measured)
 		if err != nil || acknowledged != (d.Served().Publication != nil) {
@@ -43,10 +44,10 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 	if got := serve(kept(t, unbound), nil); got.Kind != settings.ServedNone || len(d.facts) != 1 || len(d.updates) != 1 {
 		t.Fatalf("unbound folders: %+v %d", got, len(d.facts))
 	}
-	measured := &settings.Controls{
+	measured := &proof.Controls{
 		ExecutableSHA256: "x",
 		MessageLacking:   true,
-		Interrupt: &settings.Control{
+		Interrupt: &proof.Control{
 			Kind:             "k",
 			Protocol:         "p",
 			BaseSchemaSHA256: "b",

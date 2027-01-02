@@ -7,7 +7,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 func TestAChangeAnswersWhatItsOwnerSaid(t *testing.T) {
@@ -46,15 +46,15 @@ func TestAChangeAnswersWhatItsOwnerSaid(t *testing.T) {
 			`{"status":"refused","code":"SETTINGS_INPUT_INVALID","stopped":true,"recorded":false,` + shownState + `,"writableByOthers":true}`},
 		"checked": {authoritycap.ApplyResult{
 			Status: authoritycap.Done,
-			Found: &settings.Checked{
-				Codex: settings.Codex{
+			Found: &proof.Checked{
+				Codex: proof.Codex{
 					ExecutablePath:   "/secret",
 					ExecutableSHA256: "x",
 				},
 				Version:      "1.2.3",
 				Protocol:     "p",
 				SchemaSHA256: "s",
-				Capabilities: settings.Capabilities{
+				Capabilities: proof.Capabilities{
 					DynamicTools: true,
 					Compaction:   true,
 				},

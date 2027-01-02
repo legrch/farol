@@ -48,7 +48,7 @@ import {
 
 import { verifySignedPackage } from "../../tooling/signed-package.mjs";
 import { verifyPackageContent } from "../../tooling/verify-package-content.mjs";
-import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/client.ts";
+import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/command/client.ts";
 
 const feed = {
   feedUrl: "https://example.test/updates.xml",
@@ -142,7 +142,7 @@ vi.mock("../../tooling/runtime-contract.mjs", async (importOriginal) => {
   return { ...actual, ELECTRON_RUNTIME: { ...actual.ELECTRON_RUNTIME } };
 });
 vi.mock(
-  "../../apps/desktop/computer/connector/client.ts",
+  "../../apps/desktop/computer/connector/command/client.ts",
   async (importOriginal) => {
     const actual = await importOriginal();
     return { ...actual, TUNNEL_CLIENT: { ...actual.TUNNEL_CLIENT } };

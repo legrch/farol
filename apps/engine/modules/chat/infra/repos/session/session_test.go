@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -81,12 +82,12 @@ func TestKeepsThePreviousSessionWhenReplacementIsInterrupted(t *testing.T) {
 		Grant: nil,
 	}))
 	before := files(t, s.layout.Root)
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		if step == "sync" {
 			return errors.New("interrupted")
 		}
 		return do()
-	}
+	})
 	refusal(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  requestedSession(t, session.New(binding), asked),
 		Grant: nil,
@@ -157,7 +158,7 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 		damage func(*flight)
 		code   string
 	}{
-		"no checkpoint": {func(f *flight) { check(t, removeAll(Keyed(f.s.layout.Checkpoints(binding), "checkpoint-1"))) }, "CONTEXT_COMPLETION_CHECKPOINT_MISMATCH"},
+		"no checkpoint": {func(f *flight) { check(t, removeAll(disk.Keyed(f.s.layout.Checkpoints(binding), "checkpoint-1"))) }, "CONTEXT_COMPLETION_CHECKPOINT_MISMATCH"},
 		"no admission":  {func(f *flight) { check(t, removeAll(f.s.layout.Epochs(binding))) }, "CONTEXT_COMPLETION_ADMISSION_MISMATCH"},
 		"another proof": {func(f *flight) {
 			other := document.Completion{
@@ -175,14 +176,14 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 		}, "CONTEXT_COMPLETION_CONFLICT"},
 		"a failed write": {func(f *flight) {
 			created := 0
-			f.s.disk.around = func(step string, do func() error) error {
+			f.s.disk = disk.Over(func(step string, do func() error) error {
 				if step == "create" {
 					if created++; created == 2 {
 						return errors.New("disk full")
 					}
 				}
 				return do()
-			}
+			})
 		}, "CONTEXT_WRITE_REFUSED"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -195,7 +196,7 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 				Next:  next,
 				Grant: &f.grant,
 			}), c.code)
-			s.disk.around = nil
+			s.disk = disk.Over(disk.Direct)
 			loadedPtr, err := s.FindSession(ctx, binding)
 			var loaded session.Session
 			if loadedPtr != nil {

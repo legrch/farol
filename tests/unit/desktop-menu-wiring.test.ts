@@ -94,7 +94,7 @@ describe("application menu wiring", () => {
       "requestQuickSwitcher: () => navigation.requestQuickSwitcher(),",
     ])
       expect(host).toContain(` ${lent}`);
-    expect(composition("status")).toContain(
+    expect(composition("window/status")).toContain(
       "return runtimeStatus().desktopBrandImage();",
     );
     expect(everyStep().match(/createShellChrome\(/g)).toHaveLength(1);
@@ -106,9 +106,9 @@ describe("application menu wiring", () => {
       expect(index, text).toBeGreaterThanOrEqual(0);
       return index;
     };
-    expect(at("present", "done.installApplicationMenu();")).toBeGreaterThan(
-      at("present", "done.installIpc();"),
-    );
+    expect(
+      at("window/present", "done.installApplicationMenu();"),
+    ).toBeGreaterThan(at("window/present", "done.installIpc();"));
     expect(at("startup", "presentLaunch({")).toBeLessThan(
       at("startup", "await openConfiguration(base);"),
     );

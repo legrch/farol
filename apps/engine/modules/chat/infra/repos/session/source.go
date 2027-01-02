@@ -5,6 +5,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -31,7 +32,7 @@ func (s *Repo) original(binding session.Binding, operationID string) (session.Or
 	if !session.Named(operationID) {
 		return session.Original{}, false, refused(sourceIDInvalid)
 	}
-	original, found, err := s.originalFile(Keyed(s.layout.Originals(binding), operationID), binding)
+	original, found, err := s.originalFile(disk.Keyed(s.layout.Originals(binding), operationID), binding)
 	if err == nil && found && original.OperationID != operationID {
 		return session.Original{}, false, refused(sourceIDMismatch)
 	}
@@ -52,7 +53,7 @@ func (s *Repo) FindSummary(ctx context.Context, p repoport.TraceParams) (*sessio
 	if !session.Named(p.OperationID) {
 		return nil, refused(summaryIDInvalid)
 	}
-	summary, found, err := s.summary(Keyed(s.layout.Summaries(p.Binding), p.OperationID), p.Binding)
+	summary, found, err := s.summary(disk.Keyed(s.layout.Summaries(p.Binding), p.OperationID), p.Binding)
 	if err == nil && found && summary.OperationID != p.OperationID {
 		return nil, refused(summaryIDMismatch)
 	}
@@ -77,5 +78,5 @@ func (s *Repo) DeleteSummary(ctx context.Context, p repoport.TraceParams) error 
 		return refused(summaryIDInvalid)
 	}
 	defer s.owner(p.Binding)()
-	return s.remove(Keyed(s.layout.Summaries(p.Binding), p.OperationID))
+	return s.remove(disk.Keyed(s.layout.Summaries(p.Binding), p.OperationID))
 }

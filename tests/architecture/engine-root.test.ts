@@ -56,6 +56,8 @@ describe("the one root of the engine", () => {
     ...modules.map((name) => `${engine}/modules/${name}/domain/turn/turn.go`),
     "pkg/limit/limit.go",
     "pkg/pipe/pipe.go",
+    // Finder leaves it where somebody looked.
+    `${engine}/.DS_Store`,
   ])("admits %s", (file) => {
     expect(check(file)).toEqual([]);
   });

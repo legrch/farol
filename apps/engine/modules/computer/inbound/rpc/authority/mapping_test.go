@@ -7,7 +7,7 @@ import (
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 // What the desktop asks reaches the owner whole, and the text of a command in the
@@ -71,13 +71,13 @@ func TestACommandReachesItsOwnerWhole(t *testing.T) {
 			Command: "{}",
 			Verify:  &authority.Verification{WorkspaceID: "w"},
 		},
-		`{"command":"{}","codex":{}}`:            {Command: "{}", Codex: &settings.CodexChoice{}},
-		`{"command":"{}","codex":{"path":"/c"}}`: {Command: "{}", Codex: &settings.CodexChoice{Path: "/c"}},
+		`{"command":"{}","codex":{}}`:            {Command: "{}", Codex: &proof.CodexChoice{}},
+		`{"command":"{}","codex":{"path":"/c"}}`: {Command: "{}", Codex: &proof.CodexChoice{Path: "/c"}},
 		`{"command":"{}","codex":{"path":"/c","expected":{"canonicalPath":"/d","sha256":"x"}}}`: {
 			Command: "{}",
-			Codex: &settings.CodexChoice{
+			Codex: &proof.CodexChoice{
 				Path: "/c",
-				Expected: &settings.Codex{
+				Expected: &proof.Codex{
 					ExecutablePath:   "/d",
 					ExecutableSHA256: "x",
 				},

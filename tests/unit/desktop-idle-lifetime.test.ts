@@ -5,7 +5,10 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { expect, it, vi } from "vitest";
 import { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import { RequestNotSentError } from "../../apps/desktop/engine/bridge/errors.ts";
-import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
+import {
+  Decoder,
+  frame,
+} from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import type {
   ComputerConnectorHealthRequest,
   Request,

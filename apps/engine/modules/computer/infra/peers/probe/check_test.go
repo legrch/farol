@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	probepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 )
 
@@ -23,11 +23,11 @@ func (c *task) Check(_ context.Context, in probepeer.Request) (*probepeer.Respon
 }
 
 var (
-	chosen = settings.Codex{
+	chosen = proof.Codex{
 		ExecutablePath:   "/c",
 		ExecutableSHA256: "x",
 	}
-	pick = settings.CodexPick{
+	pick = proof.CodexPick{
 		Path:     "/l",
 		Expected: &chosen,
 	}
@@ -59,21 +59,21 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 			},
 		}}}
 	checked, err := Client{Task: said}.Check(t.Context(), pick)
-	want := settings.Checked{
+	want := proof.Checked{
 		Codex:        chosen,
 		Version:      "1",
 		Protocol:     "p",
 		SchemaSHA256: "s",
-		Capabilities: settings.Capabilities{Compaction: true},
-		Handoff: settings.Proof{
+		Capabilities: proof.Capabilities{Compaction: true},
+		Handoff: proof.Proof{
 			BaseSchemaSHA256: "s",
 			SchemaSHA256:     "b",
 		},
-		Followup: settings.Proof{Code: "LACKING"},
-		Controls: settings.Controls{
+		Followup: proof.Proof{Code: "LACKING"},
+		Controls: proof.Controls{
 			ExecutableSHA256: "x",
 			MessageLacking:   true,
-			Interrupt: &settings.Control{
+			Interrupt: &proof.Control{
 				Kind:             "k",
 				Protocol:         "p",
 				BaseSchemaSHA256: "b",
@@ -81,7 +81,7 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 			},
 		},
 	}
-	if err != nil || !reflect.DeepEqual(checked.Found, want) || checked.Refused == nil || *checked.Refused != (settings.SchemaRefusal{
+	if err != nil || !reflect.DeepEqual(checked.Found, want) || checked.Refused == nil || *checked.Refused != (proof.SchemaRefusal{
 		Proof: "message",
 		Code:  "LACKING",
 	}) ||
@@ -103,7 +103,7 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 
 func TestAFileIsPickedByItsNameAlone(t *testing.T) {
 	said := &task{answer: &probepeer.Response{Found: &probepeer.Found{}}}
-	if _, err := (Client{Task: said}).Check(t.Context(), settings.CodexPick{Path: "/l"}); err != nil || said.asked != (probepeer.Request{ExecutablePath: "/l"}) {
+	if _, err := (Client{Task: said}).Check(t.Context(), proof.CodexPick{Path: "/l"}); err != nil || said.asked != (probepeer.Request{ExecutablePath: "/l"}) {
 		t.Fatal(err, said.asked)
 	}
 }
@@ -141,7 +141,7 @@ func TestACheckThatFoundNothingIsAClosedFailureBesideItsRefusal(t *testing.T) {
 		"nothing":  {&task{}, domain.CodexFailure{Code: domain.CodexFailed}},
 	} {
 		checked, err := Client{Task: row.said}.Check(t.Context(), pick)
-		if settings.FailureOf(err) != row.want || err.Error() != string(row.want.Code) || checked != nil && !reflect.DeepEqual(checked.Found, settings.Checked{}) ||
+		if proof.FailureOf(err) != row.want || err.Error() != string(row.want.Code) || checked != nil && !reflect.DeepEqual(checked.Found, proof.Checked{}) ||
 			(checked != nil && checked.Refused != nil) != (name == "refused") {
 			t.Error(name, checked, err)
 		}

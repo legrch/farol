@@ -19,6 +19,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/pkg/descriptor"
 )
@@ -33,12 +34,20 @@ const (
 // instance names this process in the leases it holds, as long as it runs.
 var instance = sync.OnceValues(func() (string, error) { return descriptor.Name("", identifierBytes, "") })
 
+// Limits are the budgets a store is opened with.
+type Limits = disk.Limits
+
+// Defaults are the budgets of the product.
+func Defaults() Limits {
+	return disk.Defaults()
+}
+
 // Repo is the private context store under one root. A process opens one: what
 // excludes two callers of a session stands in it.
 type Repo struct {
-	layout    Layout
+	layout    disk.Layout
 	limits    Limits
-	disk      Disk
+	disk      disk.Disk
 	processID int64
 	instance  string
 	alive     func(int64) bool
@@ -61,7 +70,7 @@ type Repo struct {
 	// release failed. The next call takes it back.
 	unsettled sync.Map
 	// durable holds the directories whose name this store has synced.
-	durable sync.Map
+	durable disk.Synced
 }
 
 // New opens the store under root. It touches nothing.
@@ -77,11 +86,12 @@ func New(root string, limits Limits) (*Repo, error) {
 		return nil, refused(err)
 	}
 	return &Repo{
-		layout:    Layout{filepath.Clean(root)},
+		layout:    disk.Layout{Root: filepath.Clean(root)},
 		limits:    limits,
+		disk:      disk.Over(disk.Direct),
 		processID: int64(os.Getpid()),
 		instance:  id,
-		alive:     alive,
+		alive:     disk.Alive,
 		patience:  patience,
 	}, nil
 }
@@ -130,14 +140,14 @@ func (s *Repo) owner(binding session.Binding) func() {
 	return s.locked(filepath.Join(s.layout.Task(binding), ".context-owner"))
 }
 
-func (s *Repo) read(path string, class Class) (Stored, bool, error) {
+func (s *Repo) read(path string, class disk.Class) (disk.Stored, bool, error) {
 	stored, found, err := s.disk.Read(path, class)
 	return stored, found, refused(err)
 }
 
 // record reads the record at path with its decoder, or false when there is
 // none.
-func record[T any](s *Repo, path string, class Class, decode func(any) (T, error)) (T, bool, error) {
+func record[T any](s *Repo, path string, class disk.Class, decode func(any) (T, error)) (T, bool, error) {
 	var none T
 	stored, found, err := s.read(path, class)
 	if err != nil || !found {
@@ -151,9 +161,9 @@ func record[T any](s *Repo, path string, class Class, decode func(any) (T, error
 }
 
 // create writes a create-only record, or reports that another holds its name.
-func (s *Repo) create(path string, class Class, data []byte, check func() error) (bool, error) {
+func (s *Repo) create(path string, class disk.Class, data []byte, check func() error) (bool, error) {
 	err := s.disk.Create(path, class, data, check)
-	if errors.Is(err, ErrExists) {
+	if errors.Is(err, disk.ErrExists) {
 		return false, nil
 	}
 	return err == nil, err
@@ -188,65 +198,11 @@ func (s *Repo) remove(path string) error {
 
 // names lists a directory, none when it is not there.
 func names(directory string) ([]string, error) {
-	entries, err := os.ReadDir(directory)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, refused(err)
-	}
-	out := make([]string, len(entries))
-	for i, entry := range entries {
-		out[i] = entry.Name()
-	}
-	return out, nil
+	out, err := disk.Names(directory)
+	return out, refused(err)
 }
 
-// directory makes each level from the root down to path private, and durable
-// before the caller can answer done: the parent of every level this store has
-// not yet synced is synced. The root's parent is one of the levels, since an
-// earlier call may have made it and failed before syncing it; a directory
-// above that is one only while it is not there.
+// directory makes each level from the root down to path private and durable.
 func (s *Repo) directory(path string) error {
-	var levels []string
-	for level := path; level != s.layout.Root; level = filepath.Dir(level) {
-		levels = append(levels, level)
-	}
-	above := filepath.Dir(s.layout.Root)
-	levels = append(levels, s.layout.Root, above)
-	for level := filepath.Dir(above); level != filepath.Dir(level) && missing(level); level = filepath.Dir(level) {
-		levels = append(levels, level)
-	}
-	for i := len(levels) - 1; i >= 0; i-- {
-		level := levels[i]
-		absent := missing(level)
-		// Above the root only a directory made here is judged.
-		if absent || len(level) >= len(s.layout.Root) {
-			if err := s.disk.Directory(level); err != nil {
-				return refused(err)
-			}
-		}
-		if _, synced := s.durable.Load(level); synced && !absent {
-			continue
-		}
-		parent := filepath.Dir(level)
-		// A folder above the root may be a link; inside it none is followed.
-		if len(parent) < len(s.layout.Root) {
-			resolved, err := filepath.EvalSymlinks(parent)
-			if err != nil {
-				return refused(err)
-			}
-			parent = resolved
-		}
-		if err := s.disk.Durable(parent); err != nil {
-			return refused(err)
-		}
-		s.durable.Store(level, true)
-	}
-	return nil
-}
-
-func missing(path string) bool {
-	_, err := os.Lstat(path)
-	return errors.Is(err, fs.ErrNotExist)
+	return refused(s.durable.Make(s.disk, s.layout.Root, path))
 }

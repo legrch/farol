@@ -102,19 +102,19 @@ func Replacement(before *document.Object, scope Scope, expected delivery.Snapsho
 			return nil, false
 		}
 		pending = document.New(
-			kv("operationId", next.OperationID), kv("workspaceId", next.WorkspaceID), kv("relativePath", next.RelativePath),
-			kv("computerGeneration", float64(next.ComputerGeneration)), kv("submittedAt", next.SubmittedAt),
-			kv("backend", delivery.Backend), kv("profileId", next.ProfileID), kv("beforeSha256", next.BeforeSHA256))
+			document.PairOf("operationId", next.OperationID), document.PairOf("workspaceId", next.WorkspaceID), document.PairOf("relativePath", next.RelativePath),
+			document.PairOf("computerGeneration", float64(next.ComputerGeneration)), document.PairOf("submittedAt", next.SubmittedAt),
+			document.PairOf("backend", delivery.Backend), document.PairOf("profileId", next.ProfileID), document.PairOf("beforeSha256", next.BeforeSHA256))
 	}
-	candidate := bumped(before).With("computer.pendingEdit", pending)
+	candidate := Bumped(before).With("computer.pendingEdit", pending)
 	if candidate, err = document.Parse(candidate); err != nil {
 		return nil, false
 	}
 	if !invalidate {
 		return candidate, true
 	}
-	candidate = step(candidate, "computer", kv("configured", true), kv("reachable", "unknown"), kv("verified", nil),
-		kv("needsAction", checkingNeeds), kv("unavailable", nil), kv("outcomeUnknown", true))
+	candidate = Stepped(candidate, "computer", document.PairOf("configured", true), document.PairOf("reachable", "unknown"), document.PairOf("verified", nil),
+		document.PairOf("needsAction", checkingNeeds), document.PairOf("unavailable", nil), document.PairOf("outcomeUnknown", true))
 	if candidate, err = Marked(before, candidate); err == nil {
 		if candidate, err = carried(before, candidate, false); err == nil {
 			candidate, err = document.Parse(candidate)

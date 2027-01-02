@@ -13,6 +13,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -39,7 +40,7 @@ func (systemTimers) Ticker(d time.Duration) (<-chan time.Time, func()) {
 }
 
 // hangs has the next such call wait until the test lets it go.
-func (m *mark) hangs(call string) (release func()) {
+func (m *markDisk) hangs(call string) (release func()) {
 	gate := make(chan struct{})
 	if m.hang == nil {
 		m.hang = map[string]chan struct{}{}
@@ -48,19 +49,19 @@ func (m *mark) hangs(call string) (release func()) {
 	return func() { close(gate) }
 }
 
-func (m *mark) reached(call string) {
+func (m *markDisk) reached(call string) {
 	if gate := m.hang[call]; gate != nil {
 		delete(m.hang, call)
 		<-gate
 	}
 }
 
-func (m *mark) ReadHeld() settings.HeldAccess {
+func (m *markDisk) ReadHeld() reduction.HeldAccess {
 	m.reached("read")
 	return m.held
 }
 
-func (m *mark) SaveHeld(held settings.HeldAccess) error {
+func (m *markDisk) SaveHeld(held reduction.HeldAccess) error {
 	m.asked = append(m.asked, "write")
 	m.reached("write")
 	if m.write == nil {
@@ -69,11 +70,11 @@ func (m *mark) SaveHeld(held settings.HeldAccess) error {
 	return m.write
 }
 
-func (m *mark) DeleteHeld() error {
+func (m *markDisk) DeleteHeld() error {
 	m.asked = append(m.asked, "remove")
 	m.reached("remove")
 	if m.remove == nil {
-		m.held = settings.HeldAccess{}
+		m.held = reduction.HeldAccess{}
 	}
 	return m.remove
 }

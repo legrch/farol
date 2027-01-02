@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 var (
@@ -33,13 +34,13 @@ func signedIn() SignIn {
 // ready is a document in which every setup step has a current proof.
 func ready(t *testing.T) *document.Object {
 	t.Helper()
-	return made(t, Observe(Sighting{
-		State:             "authenticated",
-		Profile:           "chatgpt",
-		RuntimeGeneration: "page",
-		BuildID:           runningBuild,
-		Protocol:          "chatgpt-page",
-	}, docTime, false), rich(t))
+	proof := Verification("chatgpt", 1, nil, "page", runningBuild, "chatgpt-page", documentfixture.Time)
+	observed := func(d *document.Object) (*document.Object, error) {
+		return Stepped(Bumped(d), "chatgpt", document.PairOf("visited", true), document.PairOf("skipped", false), document.PairOf("configured", true),
+			document.PairOf("reachable", "reachable"), document.PairOf("verified", proof), document.PairOf("needsAction", nil),
+			document.PairOf("unavailable", nil), document.PairOf("outcomeUnknown", false), document.PairOf("observedAt", documentfixture.Time)), nil
+	}
+	return documentfixture.Made(t, observed, documentfixture.Rich(t))
 }
 
 func TestCompleteIsEveryStepOfTheRunningBuild(t *testing.T) {
@@ -188,7 +189,7 @@ func TestSteps(t *testing.T) {
 }
 
 func TestChangingTheAppEndsOnlyAttachment(t *testing.T) {
-	changed := made(t, Recorded(func(s connector.Settings) (connector.Delta, error) {
+	changed := documentfixture.Made(t, Recorded(func(s connector.Settings) (connector.Delta, error) {
 		app := *s.Connector.ChatGPTApp
 		app.Name = "Office Mac"
 		return connector.SelectApp(s, app)

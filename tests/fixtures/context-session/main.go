@@ -133,7 +133,6 @@ func lay(directory, left string) error {
 	}); err != nil || left == "settled" {
 		return err
 	}
-	layout := sessionrepo.Layout{Root: filepath.Join(directory, "context-continuity")}
 	attempt := retained.Attempt(session.Attempt{
 		OperationID:    "operation-left",
 		Binding:        binding,
@@ -141,7 +140,7 @@ func lay(directory, left string) error {
 		SourceBoundary: "message-left",
 		Phase:          session.PossibleSend,
 	})
-	if err := retained.Write(sessionrepo.Keyed(layout.Attempts(binding), "operation-left"), attempt); err != nil {
+	if err := retained.Write(retained.AttemptPath(sessionrepo.Folder(directory), binding, "operation-left"), attempt); err != nil {
 		return err
 	}
 	// The fence takes the launch root, which a start of the product makes.

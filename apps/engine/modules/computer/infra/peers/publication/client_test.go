@@ -8,7 +8,7 @@ import (
 
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
@@ -39,10 +39,10 @@ func TestCarrierGivesTaskTheFactsAndTheProjectedApproval(t *testing.T) {
 			Access:      authority.WriteAccess,
 		}},
 	}
-	measured := &settings.Controls{
+	measured := &proof.Controls{
 		ExecutableSHA256: "x",
 		MessageLacking:   true,
-		Interrupt: &settings.Control{
+		Interrupt: &proof.Control{
 			Kind:             "k",
 			Protocol:         "p",
 			BaseSchemaSHA256: "b",
@@ -90,14 +90,14 @@ func TestCarrierGivesTaskTheFactsAndTheProjectedApproval(t *testing.T) {
 
 // What is held is read at every call.
 func TestMeasuredReadsTheLastMeasurement(t *testing.T) {
-	var last *settings.Controls
-	measured := Measured(func() *settings.Controls { return last })
+	var last *proof.Controls
+	measured := Measured(func() *proof.Controls { return last })
 	if measured() != nil {
 		t.Fatal("something was invented")
 	}
-	last = &settings.Controls{
+	last = &proof.Controls{
 		ExecutableSHA256: "x",
-		Message:          &settings.Control{Kind: "k"},
+		Message:          &proof.Control{Kind: "k"},
 	}
 	if got := measured(); !reflect.DeepEqual(got, &sourcepeer.Controls{
 		ExecutableSHA256: "x",

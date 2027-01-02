@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -215,11 +216,11 @@ func TestAnUndurableRemovalIsUnproven(t *testing.T) {
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		if step == "parent" {
 			return errors.New("no sync")
 		}
 		return do()
-	}
+	})
 	doubt(t, s.DeleteTask(ctx, binding), "no sync")
 }

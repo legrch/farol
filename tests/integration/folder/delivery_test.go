@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
@@ -95,7 +96,7 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	}))
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
-	slots := saved.Deliveries(settings.Scope{
+	slots := deliverycap.Record(saved, settings.Scope{
 		ProfileID: liveProfile,
 		OwnerID:   "owner-desktop",
 	})

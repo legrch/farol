@@ -7,14 +7,14 @@ import (
 	"time"
 
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 // An amendment tells the publication that serves the document what was measured
 // since, and nothing is withdrawn or published for it.
 func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 	d := newDocumented(t)
-	saved, measured := kept(t, ""), &settings.Controls{ExecutableSHA256: "x"}
+	saved, measured := kept(t, ""), &proof.Controls{ExecutableSHA256: "x"}
 	if amended, err := d.Amend(t.Context(), peerport.AmendParams{
 		Saved:    saved,
 		Measured: measured,

@@ -5,7 +5,7 @@ import (
 	"context"
 
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
@@ -44,11 +44,11 @@ func (c Client) Carry(ctx context.Context, params peerport.CarryParams) (any, er
 }
 
 // Measured gives Task the last measurement as last holds it, nil without one.
-func Measured(last func() *settings.Controls) func() *sourcepeer.Controls {
+func Measured(last func() *proof.Controls) func() *sourcepeer.Controls {
 	return func() *sourcepeer.Controls { return controls(last()) }
 }
 
-func controls(in *settings.Controls) *sourcepeer.Controls {
+func controls(in *proof.Controls) *sourcepeer.Controls {
 	if in == nil {
 		return nil
 	}
@@ -60,7 +60,7 @@ func controls(in *settings.Controls) *sourcepeer.Controls {
 	}
 }
 
-func control(in *settings.Control) *sourcepeer.Control {
+func control(in *proof.Control) *sourcepeer.Control {
 	if in == nil {
 		return nil
 	}

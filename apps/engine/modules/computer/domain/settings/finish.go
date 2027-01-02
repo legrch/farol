@@ -28,7 +28,7 @@ func SignInOf(stated *document.Object) (SignIn, error) {
 	if stated == nil {
 		return SignIn{}, nil
 	}
-	return as[SignIn](stated)
+	return As[SignIn](stated)
 }
 
 // stands reports a page that is signed in and still the document of the check.

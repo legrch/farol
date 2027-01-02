@@ -1,22 +1,22 @@
 import type { Session } from "electron";
 import { createQuitDrain } from "./drain";
-import { writeQuitReceipt } from "./store";
+import { writeQuitReceipt } from "./record/store";
 import { removeRunMarker, type RunWitness } from "../recovery/marker";
 import { createBeforeQuit } from "./before";
 import { createQuitExit, type QuitExitPorts } from "./exit";
 import { createStorageFlush } from "./flush";
 import { createForceQuit } from "./force";
 import { createRecordGate } from "./gate";
-import { QUIT_PANEL_SIZE, createQuitProgressWindow } from "./panel";
+import { QUIT_PANEL_SIZE, createQuitProgressWindow } from "./notice/panel";
 import { createQuitTerminal } from "./terminal";
 import { prepareAfterStartup } from "./startup";
-import type { QuitTrace } from "./trace";
+import type { QuitTrace } from "./record/trace";
 import type { DesktopAdmission } from "../admission";
 import type { Cell } from "../cell";
 import { quitClaim, type ClaimPorts } from "./claim";
 import { quitCollect, type CollectPorts } from "./collect";
 
-import { recordQuit, type RecordPorts } from "./record";
+import { recordQuit, type RecordPorts } from "./record/record";
 import type { Sequence } from "../startup/sequence";
 
 // The graceful Quit: its terminal owners, the drain with its claim, collect and
@@ -219,7 +219,7 @@ export function assembleQuit(ports: QuitPorts): () => void {
     recordReserveMs: QUIT_RECORD_RESERVE_MS,
     prepare: prepareAfterStartup(ports.startup),
     // The receipt first, then — only for a confirmed drain — the run marker
-    // written at start (N03/D2); see apps/desktop/host/quit/record.
+    // written at start (N03/D2); see apps/desktop/host/quit/record/record.
     record: recordQuit({
       operationsLog: ports.operationsLog,
       recordReserveMs: QUIT_RECORD_RESERVE_MS,

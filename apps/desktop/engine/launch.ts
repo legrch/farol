@@ -1,5 +1,5 @@
 import { BridgeError } from "./bridge/errors";
-import { settingsRefusal } from "./bridge/handshake";
+import { settingsRefusal } from "./bridge/channel/handshake";
 import type { ProductConfigurationService } from "../settings/product";
 
 type Settings = Extract<

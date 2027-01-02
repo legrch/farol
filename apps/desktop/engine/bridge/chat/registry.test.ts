@@ -12,7 +12,7 @@ import {
   ReadExpiredError,
   RequestNotSentError,
 } from "../errors.ts";
-import { Decoder, frame } from "../frame.ts";
+import { Decoder, frame } from "../channel/frame.ts";
 import { TaskModelPolicyBridge } from "../task/policy.ts";
 import {
   TaskRegistryBridge,

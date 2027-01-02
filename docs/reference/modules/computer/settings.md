@@ -22,6 +22,9 @@ connector record change of the desktop; no settings format changed.
   home, or inside one, cannot be approved, and neither can a root or restriction
   that is not a canonical path. Drift withdrawal refuses rather than
   drop a connector state that is still unknown.
+- `domain/reduction` holds what the owner took away, `domain/proof` what was
+  proven of a Codex and `domain/sighting` what the connector's page showed. Each
+  reads `domain/settings`, which imports none of them.
 
 The approval rows in `tests/fixtures/computer-approval-cases.json` and the
 settings rows in `tests/fixtures/computer-settings-cases.json` were recorded while
@@ -347,8 +350,8 @@ nothing and is a failed check for the owner.
   bytes are those of the desktop's former writer, so an older profile opens and
   an earlier build reads what this one wrote.
 - `domain/settings` holds every invalidation a write runs
-  (`Publication`), the load migrations, the host, observation, progress, delivery
-  and stop transforms.
+  (`Publication`), the load migrations, the host, progress, delivery and stop
+  transforms. `domain/sighting` has the observation transform.
 - `infra/repos/settings` is the file: private, at most 256 KiB, replaced through
   a synced sibling.
 - `app/capabilities/settings` owns one change: rule, invalidations, refusal,
@@ -417,7 +420,7 @@ renamed, and its folder is synced, as the settings are. Its text is
 `{"version":1,"unknown":false,"reductions":[{"before":{},"lowered":{}}]}`: each
 entry is one change of the owner, as the settings document it was asked over and
 that document as he lowered it, and `unknown` says that something is held and
-nobody can say what. Only the difference counts (`domain/settings.Reduction`):
+nobody can say what. Only the difference counts (`domain/reduction.Reduction`):
 what the saved settings gained since stands. The chosen Codex is the one at that
 path, whatever a check finds there, and a Task route is the one he approved,
 whatever host generation a check wrote into it. Compared is what the file has: a
@@ -566,7 +569,7 @@ Where the withdrawal itself fails, the engine stops serving by itself: it
 withdraws the root's fence in memory, with nothing read or written
 (`DocumentAuthority.Hold`). A write that only takes away is then saved all the
 same: the computer keeps its name, the chosen Codex stays or is forgotten, and
-either the document shows what was taken (`domain/settings.narrows`) or the one
+either the document shows what was taken (`domain/settings.Narrows`) or the one
 before it `Covers` it and not the other way, a forgotten Codex included. It is
 saved unpublished, and held back until the owner writes. It answers done with
 `SETTINGS_SAVED_ACCESS_HELD`: the earlier access is no longer served, but Farol

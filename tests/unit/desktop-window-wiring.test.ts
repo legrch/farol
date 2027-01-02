@@ -8,7 +8,7 @@ function call(source: string, signature: string) {
 }
 
 it("lends current window/runtime state to both window adapters", () => {
-  const source = composition("views");
+  const source = composition("window/views");
   const state = source.slice(
     source.indexOf("const windowState = desktopWindowState({"),
     source.indexOf("const windowSurfaces ="),
@@ -74,13 +74,15 @@ it("lends current window/runtime state to both window adapters", () => {
 });
 
 it("constructs after the task maps and defers navigation's earlier surface callback", () => {
-  const views = composition("views");
+  const views = composition("window/views");
   const collections = views.indexOf("} = cells.views;");
   expect(collections).toBeGreaterThanOrEqual(0);
   expect(
     views.indexOf("const windowSurfaces = taskSurfaces({"),
   ).toBeGreaterThan(collections);
-  expect(call(composition("navigation"), "return surfaceNavigation({")).toMatch(
+  expect(
+    call(composition("window/navigation"), "return surfaceNavigation({"),
+  ).toMatch(
     /attachTaskView: \(taskId, view, bounds\) =>\s+later\.attachTaskView\(taskId, view, bounds\)/,
   );
   expect(composition("host").replace(/\s+/g, " ")).toContain(

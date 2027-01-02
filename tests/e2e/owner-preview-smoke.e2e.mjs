@@ -11,7 +11,7 @@ import {
   desktopAppDataPath,
   desktopIdentity,
 } from "../../tooling/harness-identity.ts";
-import { parseQuitReceipt } from "../../apps/desktop/host/quit/receipt.ts";
+import { parseQuitReceipt } from "../../apps/desktop/host/quit/record/receipt.ts";
 import { requireOwnerPreviewRuntimeIntegration } from "../../tooling/owner-preview-contract.mjs";
 import {
   verifyOwnerPreview,

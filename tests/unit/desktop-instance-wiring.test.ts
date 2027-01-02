@@ -20,7 +20,7 @@ const primarySource = path.resolve(
 );
 
 async function factoryBody(): Promise<{ source: string; body: string }> {
-  const source = composition("status");
+  const source = composition("window/status");
   const header = "function instance() {";
   const begin = source.indexOf(header);
   expect(begin).toBeGreaterThanOrEqual(0);
@@ -158,7 +158,7 @@ describe("single-instance host wiring in main", () => {
     expect(source).not.toContain("function isPrimaryReady");
     expect(source).not.toContain("isPrimaryReady()");
     expect(source).toContain(
-      'import { createInstance } from "../host/instance/instance";',
+      'import { createInstance } from "../../host/instance/instance";',
     );
     const primary = await readFile(primarySource, "utf8");
     expect(primary).toContain(

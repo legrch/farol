@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 var docScope = Scope{
@@ -20,18 +21,18 @@ func slotEdit() *delivery.Pending {
 		Backend:            delivery.Backend,
 		OperationID:        "00000000-0000-4000-8000-000000000021",
 		ProfileID:          docScope.ProfileID,
-		WorkspaceID:        docFolder,
+		WorkspaceID:        documentfixture.Folder,
 		RelativePath:       "notes/today.md",
 		ComputerGeneration: 4,
 		BeforeSHA256:       strings.Repeat("8", 64),
-		SubmittedAt:        docTime,
+		SubmittedAt:        documentfixture.Time,
 	}
 }
 
 func TestTheSlotIsReplacedOverExactlyTheExpectedOne(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	empty, err := Project(d, docScope)
-	if err != nil || empty.Pending != nil || empty.VerificationInvalidated || empty.Checked != docFolder || empty.Revision != 10 {
+	if err != nil || empty.Pending != nil || empty.VerificationInvalidated || empty.Checked != documentfixture.Folder || empty.Revision != 10 {
 		t.Fatal(err)
 	}
 	next, ok := Replacement(d, docScope, empty, slotEdit(), false)
@@ -57,7 +58,7 @@ func TestTheSlotIsReplacedOverExactlyTheExpectedOne(t *testing.T) {
 }
 
 func TestInvalidatingWithdrawsTheFolderProofAndMovesTheGeneration(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	empty, err := Project(d, docScope)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +81,7 @@ func TestInvalidatingWithdrawsTheFolderProofAndMovesTheGeneration(t *testing.T) 
 }
 
 func TestTheHistoricalJournalIsNeverAnEmptySlot(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	pending := object(t, `{"operationId":"o","workspaceId":"w","relativePath":"a","computerGeneration":1,"submittedAt":"2026-10-04T09:00:00Z"}`)
 	for _, row := range []struct {
 		d     *document.Object
@@ -95,7 +96,7 @@ func TestTheHistoricalJournalIsNeverAnEmptySlot(t *testing.T) {
 // The delivery wire bounds a journal entry more tightly than the file does: an
 // entry it cannot carry is never offered as a slot, nor written as one.
 func TestTheSlotKeepsTheWireLimits(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	empty, err := Project(d, docScope)
 	if err != nil {
 		t.Fatal(err)

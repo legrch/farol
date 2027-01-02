@@ -14,8 +14,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Client } from "../../apps/desktop/engine/bridge/client";
-import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake";
-import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/channel/handshake";
+import { spawnCore } from "../../apps/desktop/engine/bridge/process/spawn";
 import { CodexDiscoveryBridge } from "../../apps/desktop/engine/bridge/task/discovery";
 import { profileParent } from "../support/settings";
 
