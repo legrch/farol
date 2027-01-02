@@ -39,21 +39,17 @@ type ConnectorScope struct {
 // profile and configured generation establish the same connection.
 func (s ConnectorScope) BelongsTo(connection string) bool {
 	id := s.ConnectionID
-	if !s.Host.Client.Valid() {
-		return false
-	}
-	switch id {
-	case string(identity.ChatGPT):
-		if s.Host.Client != identity.ChatGPT {
+	switch s.Host.Client {
+	case identity.ChatGPT:
+		if id == "" || id == string(identity.ChatGPT) {
+			id = s.Host.ConnectionID()
+		}
+	case identity.ClaudeLocal:
+		if id != s.Host.ConnectionID() {
 			return false
 		}
-		fallthrough
-	case "":
-		id = s.Host.ConnectionID()
 	default:
-		if s.Host.Client != identity.ChatGPT && id != s.Host.ConnectionID() {
-			return false
-		}
+		return false
 	}
 	return Identifier(connection) && id == connection
 }

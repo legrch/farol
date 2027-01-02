@@ -34,4 +34,12 @@ func TestLegacyConnectionOnlyNamesTheOriginalClient(t *testing.T) {
 	if scope.BelongsTo(other.ConnectionID()) || scope.BelongsTo(host.ConnectionID()) {
 		t.Fatal("a legacy label was rebound")
 	}
+	scope.ConnectionID = ""
+	if scope.BelongsTo(other.ConnectionID()) {
+		t.Fatal("a local Claude record without a connection was accepted")
+	}
+	scope.ConnectionID = other.ConnectionID()
+	if !scope.BelongsTo(other.ConnectionID()) {
+		t.Fatal("a local Claude lost its own record")
+	}
 }

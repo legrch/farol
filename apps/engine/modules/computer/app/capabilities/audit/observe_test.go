@@ -6,14 +6,20 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestTerminalKeepsTheClientOfTheStoredStart(t *testing.T) {
 	s, store, _ := composed(t)
-	s.Ends = &ends{fact: ended(), found: true}
-	appended(t, s, startedEntry(t, 1, audit.Claude))
-	appended(t, s, entry(t, 2, map[string]any{"source": "ChatGPT"}))
-	if got := observe(t, s, t.Context()); got != "recorded" || len(store.entries) != 3 || store.entries[2].Source != "Claude" {
+	fact := ended()
+	fact.Client = identity.ClaudeLocal
+	// ChatGPT tried the same operation ID first.
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
+	if got := s.record(process, fact); got != audit.Unavailable {
+		t.Fatal("the end was given to another client", got)
+	}
+	appended(t, s, startedEntry(t, 2, audit.Claude))
+	if got := s.record(process, fact); got != "recorded" || len(store.entries) != 3 || store.entries[2].Source != "Claude" {
 		t.Fatal(got, store.entries)
 	}
 }
@@ -210,7 +216,7 @@ var process = audit.Reference{Owner: "computer.process", OperationID: "op", Buil
 
 func ended() audit.Fact {
 	code := uint32(3)
-	return audit.Fact{OperationID: "op", BuildID: "build", RuntimeID: "runtime", ExitCode: &code,
+	return audit.Fact{Client: identity.ChatGPT, OperationID: "op", BuildID: "build", RuntimeID: "runtime", ExitCode: &code,
 		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}
 }
 

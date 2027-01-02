@@ -1,8 +1,12 @@
 package process
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+
 // TerminalAudit is a bounded, output-free observation of the original process.
 // It carries no admission, replay, or current-owner authority.
 type TerminalAudit struct {
+	// Client started the process.
+	Client                          identity.Client
 	Mode                            string
 	OperationID, BuildID, RuntimeID string
 	ExitCode                        *int
@@ -30,6 +34,7 @@ func ProjectTerminalAudit(result Completion) (TerminalAudit, bool) {
 		mode = "full"
 	}
 	return TerminalAudit{
+		Client:            result.Scope.Host.Client,
 		Mode:              mode,
 		OperationID:       result.Intent.OperationID,
 		BuildID:           result.Scope.Host.BuildID,

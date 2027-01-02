@@ -101,16 +101,17 @@ func (c *Capability) record(reference audit.Reference, fact audit.Fact) string {
 		return func(entry audit.Entry) bool { return entry.Kind == kind && audit.About(entry, fact) }
 	}
 	// A damaged line can hold the end only of a process started before it.
-	start := slices.IndexFunc(read.Entries, func(entry audit.Entry) bool {
-		return read.TrustedStart(entry) && entry.Outcome != "refused" && audit.About(entry, fact)
-	})
-	if read.Incomplete || start < 0 {
+	// The other client may have tried the same operation ID.
+	source := audit.SourceOf(fact.Client)
+	if read.Incomplete || !slices.ContainsFunc(read.Entries, func(entry audit.Entry) bool {
+		return read.TrustedStart(entry) && entry.Source == string(source) && audit.About(entry, fact)
+	}) {
 		return audit.Unavailable
 	}
 	if n := slices.IndexFunc(read.Entries, of("computer.process.terminal")); n >= 0 {
 		return audit.Repeat(read.Entries[n], fact)
 	}
-	entry, ok := audit.Terminal(c.Repository.NewID(), c.Clock.Now().UnixMilli(), audit.Source(read.Entries[start].Source), reference, fact)
+	entry, ok := audit.Terminal(c.Repository.NewID(), c.Clock.Now().UnixMilli(), source, reference, fact)
 	if !ok {
 		return audit.Unavailable
 	}
