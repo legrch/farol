@@ -1,5 +1,4 @@
 // Private-draft handoff only. The supplied digest is not qualification evidence.
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -176,15 +175,14 @@ export async function verifyCandidateAssets(
     "MANIFEST_INVALID",
   );
   requireThat(
-    createHash("sha256").update(fs.readFileSync(manifestPath)).digest("hex") ===
-      expectedDigest,
-    "MANIFEST_DIGEST_MISMATCH",
-  );
-  requireThat(
     allowedSet(fs.readdirSync(directory), identity),
     "PUBLIC_FILES_REQUIRED",
   );
-  return verifyReleaseAssets(directory, identity);
+  // The digest is checked on the manifest bytes that the verification judges.
+  return verifyReleaseAssets(directory, {
+    ...identity,
+    manifestSha256: expectedDigest,
+  });
 }
 
 export function verifySource(identity, dispatchSha, git) {
@@ -332,10 +330,16 @@ export async function publishCandidate({
     releaseId,
   );
   await download(draft.assets, directory, metadata.identity);
-  await verifyCandidateAssets(
+  const verified = await verifyCandidateAssets(
     directory,
     metadata.identity,
     metadata.expectedDigest,
+  );
+  // Publication makes every asset of the draft public, so each was verified.
+  requireThat(
+    JSON.stringify([...verified].sort()) ===
+      JSON.stringify(draft.assets.map((asset) => asset.name).sort()),
+    "ASSET_SET_INVALID",
   );
   // Refresh original run/attempt, remote annotated tag and private draft/asset
   // identities after download. Nothing creates tags, releases or assets here.

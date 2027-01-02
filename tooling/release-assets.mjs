@@ -20,6 +20,32 @@ export function regular(file, maximum) {
   return info;
 }
 
+/** The bytes of one such file, read once through one descriptor: what is judged
+ * is what was read, whatever lies at that name afterwards. */
+export function readRegular(file, maximum) {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  let fd;
+  try {
+    fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  } catch (error) {
+    if (error.code !== "ELOOP") throw error;
+    throw Error("RELEASE_ASSET_FILE_INVALID");
+  }
+  try {
+    const info = fs.fstatSync(fd);
+    const valid =
+      info.isFile() &&
+      info.nlink === 1 &&
+      info.size > 0 &&
+      info.size <= maximum;
+    const bytes = valid ? fs.readFileSync(fd) : undefined;
+    if (bytes?.length !== info.size) throw Error("RELEASE_ASSET_FILE_INVALID");
+    return bytes;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 export const releaseRepository = "legrch/farol";
 export const feedName = "appcast.xml";
 export const feedLimit = 16384;

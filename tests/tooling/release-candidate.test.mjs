@@ -320,6 +320,23 @@ describe("the update feed of a draft", () => {
     );
     expect(f.effects).toEqual([]);
   });
+  it("publishes nothing when a draft asset is not among the verified files", async () => {
+    const f = fixture(stable);
+    const bytes = Buffer.from("<rss/>");
+    f.files.set("appcast.xml", bytes);
+    f.assets.push(feed({ size: bytes.length }));
+    const { download } = f.options;
+    f.options.download = (assets, ...rest) =>
+      download(
+        assets.filter((asset) => asset.name !== "appcast.xml"),
+        ...rest,
+      );
+    await expect(publishCandidate(f.options)).rejects.toThrow(
+      "RELEASE_CANDIDATE_ASSET_SET_INVALID",
+    );
+    expect(fs.readdirSync(f.directory)).toHaveLength(3);
+    expect(f.effects).toEqual([]);
+  });
   it.each([
     ["a feed in a prerelease", document, feed(), "ASSET_SET_INVALID"],
     [

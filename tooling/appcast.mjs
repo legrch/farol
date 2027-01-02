@@ -22,7 +22,6 @@ import { signArchive, signFeed, verifyFeed } from "./sparkle-signature.mjs";
 import {
   archiveName,
   feedLimit,
-  feedName,
   pinnedUpdates,
   regular,
   releaseRepository,
@@ -241,10 +240,8 @@ function validateVersion({ version, buildVersion }) {
   assertAboveLastUnsigned({ version, buildVersion });
 }
 
-function readRelease(directory, team) {
-  const file = path.join(directory, "farol-release.json");
-  regular(file, 16384);
-  const release = JSON.parse(fs.readFileSync(file, "utf8"));
+// The claims of a manifest, before anything that it names is used.
+function judgeManifest(release, team) {
   requireValue(
     release && signedRelease(release, team),
     "APPCAST_SIGNED_RELEASE_REQUIRED",
@@ -269,13 +266,11 @@ function readRelease(directory, team) {
       ),
     "APPCAST_RELEASE_INVALID",
   );
-  const archive = path.join(directory, release.archiveName);
-  const info = regular(archive, 2147483648);
-  requireValue(
-    info.size === release.archiveSize,
-    "APPCAST_ARCHIVE_SIZE_INVALID",
-  );
-  const bytes = fs.readFileSync(archive);
+}
+
+// These bytes against a judged manifest.
+function judgeArchive(release, bytes) {
+  const { version, buildVersion } = release;
   requireValue(
     bytes.length === release.archiveSize &&
       createHash("sha256").update(bytes).digest("hex") ===
@@ -284,6 +279,20 @@ function readRelease(directory, team) {
   );
   const { publicEdKey, feedUrl, minimum } = packageUpdates(bytes, release);
   return { version, buildVersion, minimum, feedUrl, publicEdKey, bytes };
+}
+
+function readRelease(directory, team) {
+  const file = path.join(directory, "farol-release.json");
+  regular(file, 16384);
+  const release = JSON.parse(fs.readFileSync(file, "utf8"));
+  judgeManifest(release, team);
+  const archive = path.join(directory, release.archiveName);
+  const info = regular(archive, 2147483648);
+  requireValue(
+    info.size === release.archiveSize,
+    "APPCAST_ARCHIVE_SIZE_INVALID",
+  );
+  return judgeArchive(release, fs.readFileSync(archive));
 }
 
 function requirePackageKey(release, key) {
@@ -388,27 +397,25 @@ function check(text, release, key) {
   );
 }
 
+export const feedText = (bytes) =>
+  new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+
 function feedFile(file) {
   const info = fs.lstatSync(file);
   requireValue(info.isFile() && info.size <= feedLimit, "APPCAST_FILE_INVALID");
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-    fs.readFileSync(file),
-  );
+  return feedText(fs.readFileSync(file));
 }
 
-/** The check of a signed release directory: its feed, against its package and
- * the pinned updates. */
+/** The check of a signed release as it was read: its feed, against its package
+ * and the pinned updates. It opens no file of the release. */
 export function verifyReleaseFeed(
-  directory,
+  { manifest, archive, feed },
   { team, updates = pinnedUpdates() },
 ) {
-  const release = readRelease(directory, team);
+  judgeManifest(manifest, team);
+  const release = judgeArchive(manifest, archive);
   requirePinnedUpdates(release, updates);
-  check(
-    feedFile(path.join(directory, feedName)),
-    release,
-    publicKey(updates.publicEdKey),
-  );
+  check(feed, release, publicKey(updates.publicEdKey));
 }
 
 export function appcast(

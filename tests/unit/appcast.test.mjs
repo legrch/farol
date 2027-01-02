@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -304,6 +304,95 @@ describe("the feed of a signed release directory", () => {
     fs.rmSync(file);
     await expect(verify()).rejects.toThrow("RELEASE_FEED_REQUIRED");
   });
+  // The four files as they are now, to put in place of those under judgment.
+  const held = () =>
+    new Map(
+      fs
+        .readdirSync(root)
+        .map((name) => [name, fs.readFileSync(path.join(root, name))]),
+    );
+  const replace = (files) => {
+    for (const [name, bytes] of files) {
+      // A new file at the same name: an open descriptor keeps the earlier one.
+      fs.writeFileSync(path.join(root, name + ".new"), bytes);
+      fs.renameSync(path.join(root, name + ".new"), path.join(root, name));
+    }
+  };
+  // Another release of the same version, signed and complete by itself.
+  const other = async () => {
+    const first = held();
+    fs.rmSync(file);
+    release("1.0.0", "100", pub, {}, ({ plist }) => {
+      plist.LSMinimumSystemVersion = "14.0";
+    });
+    sums();
+    make();
+    await expect(verify()).resolves.toBeTruthy();
+    const second = held();
+    replace(first);
+    return second;
+  };
+  // The verifier reads the manifest, the feed, the sums and the archive, and
+  // closes each. The replacement comes behind one of these.
+  it.each([
+    ["the manifest", 1, "RELEASE_CHECKSUMS_INVALID"],
+    ["the feed", 2, "RELEASE_CHECKSUMS_INVALID"],
+    ["the checksums", 3, /RELEASE_ARCHIVE_(SIZE|DIGEST)_INVALID/u],
+    ["the archive", 4, null],
+  ])(
+    "judges one reading when another release arrives after %s",
+    async (_, point, code) => {
+      const second = await other();
+      const open = vi.spyOn(fs, "openSync");
+      const close = fs.closeSync.bind(fs);
+      let closed = 0;
+      const spy = vi.spyOn(fs, "closeSync").mockImplementation((fd) => {
+        close(fd);
+        if (++closed === point) replace(second);
+      });
+      try {
+        if (code) await expect(verify()).rejects.toThrow(code);
+        else await expect(verify()).resolves.toHaveLength(4);
+        const opened = open.mock.calls
+          .map(([name]) => String(name))
+          .filter((name) => name.startsWith(root + path.sep))
+          .filter((name) => !name.endsWith(".new"));
+        expect(new Set(opened).size).toBe(opened.length);
+      } finally {
+        open.mockRestore();
+        spy.mockRestore();
+      }
+    },
+  );
+  it.each([
+    ["it was read", 1, null],
+    ["nothing", 0, "RELEASE_CANDIDATE_MANIFEST_DIGEST_MISMATCH"],
+  ])(
+    "checks an expected digest on the manifest that it judges: replaced after %s",
+    async (_, point, code) => {
+      const manifestFile = path.join(root, "farol-release.json");
+      const manifestSha256 = createHash("sha256")
+        .update(fs.readFileSync(manifestFile))
+        .digest("hex");
+      const second = await other();
+      if (point === 0) replace(second);
+      const close = fs.closeSync.bind(fs);
+      let closed = 0;
+      const spy = vi.spyOn(fs, "closeSync").mockImplementation((fd) => {
+        close(fd);
+        if (++closed === point)
+          replace([["farol-release.json", second.get("farol-release.json")]]);
+      });
+      try {
+        if (code)
+          await expect(verify({ manifestSha256 })).rejects.toThrow(code);
+        else await expect(verify({ manifestSha256 })).resolves.toHaveLength(4);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
   it.each([
     ["too large", () => fs.appendFileSync(file, " ".repeat(16384))],
     ["empty", () => fs.writeFileSync(file, "")],

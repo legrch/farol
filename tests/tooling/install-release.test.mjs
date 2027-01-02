@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -8,13 +9,14 @@ import {
   symlinkSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { test } from "vitest";
+import { afterAll, beforeAll, describe, test, vi } from "vitest";
 
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import {
@@ -24,6 +26,19 @@ import {
   SIGNING_TEAM_ID,
   designatedRequirement,
 } from "../../tooling/signing-policy.mjs";
+import { assertLauncherDeclaration } from "../../tooling/native-launcher.mjs";
+import { verifyReleaseAssets } from "../../tooling/verify-release-assets.mjs";
+import {
+  VERSION,
+  producedRelease,
+  signedPackage,
+} from "../support/produced-release.mjs";
+
+// The package producer reads one value of the vendor's plist with PlistBuddy.
+vi.mock("../../tooling/runtime-contract.mjs", async (importOriginal) => ({
+  ...(await importOriginal()),
+  plistValue: () => "12.0",
+}));
 
 const testTeam = "ABCDE12345";
 const script = fileURLToPath(
@@ -103,7 +118,7 @@ if scenario.startswith(('native', 'signed')) and scenario != 'signed-script':
                 'sha256': hashlib.sha256(program).hexdigest()}
     if scenario == 'native-oversized':
         # The declaration covers the first bytes, which is all a bounded read sees.
-        prefix = program + bytes(16 * 1024 * 1024 + 1 - len(program))
+        prefix = program + bytes(32 * 1024 * 1024 + 1 - len(program))
         (app / 'Contents/MacOS/Farol').write_bytes(prefix + b'more')
         declared.update(size=len(prefix), sha256=hashlib.sha256(prefix).hexdigest())
     if scenario == 'native-undeclared': declared['sha256'] = '0' * 64
@@ -1116,19 +1131,22 @@ for (const scenario of [
   );
 }
 
-function isolatedInstall(scenario, callback, replacement) {
+// `produced` is a release directory of the producers, installed as it is.
+function isolatedInstall(scenario, callback, replacement, produced) {
   const root = mkdtempSync(path.join(os.tmpdir(), "farol-install-flow-"));
   try {
-    prepare(
-      root,
-      scenario === "bad-tree"
-        ? "extra-file"
-        : scenario.startsWith("native") ||
-            scenario.startsWith("signed") ||
-            scenario === "claims-signed"
-          ? scenario
-          : "valid",
-    );
+    if (produced) cpSync(produced, root, { recursive: true });
+    else
+      prepare(
+        root,
+        scenario === "bad-tree"
+          ? "extra-file"
+          : scenario.startsWith("native") ||
+              scenario.startsWith("signed") ||
+              scenario === "claims-signed"
+            ? scenario
+            : "valid",
+      );
     const prep = spawnSync("/bin/mkdir", [
       "-p",
       path.join(
@@ -1191,6 +1209,7 @@ const log = x => fs.appendFileSync(path.join(root, 'log'), x + '\n');
 if (cmd === 'uname') { console.log(args[0] === '-s' ? 'Darwin' : 'arm64'); }
 else if (cmd === 'xcode-select') { process.exit(process.env.SCENARIO === 'no-command-line-tools' ? 1 : 0); }
 else if (cmd === 'curl') { if (process.env.REPLACING) log('download'); const dest = args[args.indexOf('--output')+1]; fs.copyFileSync(path.join(root, path.basename(dest)), dest); }
+else if (cmd === 'PlistBuddy' && process.env.SCENARIO === 'signed-produced') { const read = require('child_process').spawnSync('/usr/bin/python3', ['-I', '-c', 'import plistlib, sys\nprint(plistlib.load(open(sys.argv[1], "rb"))[sys.argv[2]])', args[2], args[1].split(':')[1]], { encoding: 'utf8' }); process.stdout.write(read.stdout); process.exit(read.status); }
 else if (cmd === 'PlistBuddy') { const key = args[1]; if (key.endsWith(':CFBundleVersion')) { console.log('123'); process.exit(0); } console.log(key.includes('Identifier') ? 'io.github.legrch.farol' : key.includes('Executable') ? 'Farol' : '1.2.3'); }
 else if (cmd === 'codesign' && args[0] === '-d' && args.at(-1) === path.join(root, 'Applications/Farol.app')) {
   const scenario = process.env.SCENARIO;
@@ -1320,7 +1339,7 @@ else process.exit(2);
       assert.equal(link.status, 0);
     }
     let copy = readFileSync(script, "utf8");
-    if (scenario.startsWith("signed"))
+    if (scenario.startsWith("signed") && !produced)
       copy = copy.replace(
         /^SIGNING_TEAM_ID='.*'$/m,
         `SIGNING_TEAM_ID='${scenario === "signed-empty" ? "" : testTeam}'`,
@@ -1479,12 +1498,12 @@ if os.environ['SCENARIO'] == 'unclear':
         /(    print\(os\.strerror.*\n    sys\.exit\(1\)\n)(PY\n\}\nlaunch_failed)/,
         "$1os.kill(os.getpid(), 9)\n$2",
       );
-    if (scenario === "with-feed") {
+    if (scenario === "with-feed" || produced) {
       // What a signed release lists and holds beside the three installed files.
-      const listed = release("1.2.3");
+      const listed = release(produced ? VERSION : "1.2.3");
       listed.assets.push({ name: "appcast.xml", state: "uploaded", size: 100 });
       writeFileSync(path.join(root, "releases.json"), JSON.stringify([listed]));
-      writeFileSync(path.join(root, "appcast.xml"), "<rss/>");
+      if (!produced) writeFileSync(path.join(root, "appcast.xml"), "<rss/>");
     }
     const copyPath = path.join(root, "isolated-installer.sh");
     writeFileSync(copyPath, copy);
@@ -1494,7 +1513,7 @@ if os.environ['SCENARIO'] == 'unclear':
       [
         copyPath,
         ...(replacement ? ["--replace"] : []),
-        scenario === "with-feed" ? "latest" : "1.2.3",
+        scenario === "with-feed" || produced ? "latest" : "1.2.3",
       ],
       {
         encoding: "utf8",
@@ -1516,3 +1535,76 @@ if os.environ['SCENARIO'] == 'unclear':
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+describe("a signed release as the producers make it", () => {
+  let root;
+  let signed;
+  beforeAll(async () => {
+    root = realpathSync(
+      mkdtempSync(path.join(os.tmpdir(), "farol-produced-release-")),
+    );
+    // Above 16 MiB, which the launcher may be: its producer stops at 32 MiB.
+    signed = await signedPackage(root, { launcherSize: 17 * 1024 * 1024 });
+  }, 60_000);
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  test("is installed from its four files", { timeout: 60_000 }, async () => {
+    const directory = await producedRelease(signed, path.join(root, "whole"));
+    await verifyReleaseAssets(directory, {
+      version: VERSION,
+      head: signed.head,
+      updates: signed.updates,
+    });
+    isolatedInstall(
+      "signed-produced",
+      (result, installRoot) => {
+        assert.equal(result.status, 0, result.stderr);
+        assert.ok(
+          result.stdout.includes(`Installed and opened: Farol ${VERSION}`),
+        );
+        assert.deepEqual(readdirSync(path.join(installRoot, "Applications")), [
+          "Farol.app",
+        ]);
+      },
+      undefined,
+      directory,
+    );
+  });
+
+  test.each([
+    ["a relative toolchain path", (raw) => (raw.nativeToolchain.ld = "bin/ld")],
+    [
+      "a toolchain path with a detour",
+      (raw) => (raw.nativeToolchain.sdkRoot += "/../SDK"),
+    ],
+    ["a short tool digest", (raw) => (raw.nativeToolchain.ldSha256 = "a")],
+    ["no toolchain build", (raw) => delete raw.nativeToolchain.xcodeBuild],
+    ["an unknown toolchain field", (raw) => (raw.nativeToolchain.as = "/as")],
+    ["an unknown field", (raw) => (raw.signed = true)],
+    ["a size over the limit", (raw) => (raw.size = 32 * 1024 * 1024 + 1)],
+    ["a size under the limit", (raw) => (raw.size = 63)],
+  ])("is refused with %s", { timeout: 60_000 }, async (name, change) => {
+    const directory = await producedRelease(
+      signed,
+      path.join(root, name.replaceAll(" ", "-")),
+      (manifest) => {
+        change(manifest.rawLauncher);
+        // The producer's own reader refuses it too.
+        assert.throws(() => assertLauncherDeclaration(manifest.rawLauncher));
+      },
+    );
+    isolatedInstall(
+      "signed-produced",
+      (result, installRoot) => {
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /launcher does not match package contract/);
+        assert.deepEqual(
+          readdirSync(path.join(installRoot, "Applications")),
+          [],
+        );
+      },
+      undefined,
+      directory,
+    );
+  });
+});

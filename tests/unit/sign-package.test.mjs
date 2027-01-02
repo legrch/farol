@@ -39,6 +39,12 @@ import {
   assertAboveLastUnsigned,
 } from "../../tooling/signing-policy.mjs";
 import { SUBMISSION, scriptedSigner } from "../support/scripted-signer.mjs";
+import {
+  program,
+  putFile,
+  sealPackage,
+  writePrograms,
+} from "../support/unsigned-package.mjs";
 
 import { verifySignedPackage } from "../../tooling/signed-package.mjs";
 import { verifyPackageContent } from "../../tooling/verify-package-content.mjs";
@@ -53,15 +59,6 @@ const IDENTITY = `Developer ID Application: Nobody (${TEAM})`;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const readJSON = async (file) => JSON.parse(await fs.readFile(file, "utf8"));
-
-function program(name) {
-  const bytes = Buffer.alloc(160);
-  bytes.writeUInt32LE(0xfeedfacf, 0);
-  bytes.writeUInt32LE(0x0100000c, 4);
-  bytes.writeUInt32LE(2, 12);
-  bytes.write(sha256(name), 32);
-  return bytes;
-}
 
 let root;
 let source;
@@ -88,165 +85,24 @@ beforeEach(async () => {
 });
 afterEach(() => fs.rm(root, { recursive: true, force: true }));
 
-async function put(name, bytes, mode = 0o644) {
-  const file = path.join(app, name);
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, bytes, { mode });
-}
+const put = (name, bytes, mode) => putFile(app, name, bytes, mode);
 
-// A small package with every program of the policy, in the real places.
 async function writePackage() {
-  for (const { executable } of INNER_COMPONENTS)
-    await put(executable, program(executable), 0o755);
-  for (const name of [
-    "Electron Framework",
-    "Mantle",
-    "ReactiveObjC",
-    "Squirrel",
-  ])
-    await fs.symlink(
-      "A",
-      path.join(
-        app,
-        `${RUNTIME}/Contents/Frameworks/${name}.framework/Versions/Current`,
-      ),
-    );
-  await put(LAUNCHER, program(LAUNCHER), 0o755);
-  await put(
-    "Contents/Info.plist",
-    '<plist version="1.0"><dict>' + updatePlist(feed) + "</dict>\n</plist>\n",
-  );
-  await put(RESOURCES + "/THIRD_PARTY_NOTICES.txt", await notice());
-  treeSha256 = await treeDigest(path.join(app, frameworkPath));
+  treeSha256 = await writePrograms(app, feed);
   await seal();
 }
 
 /** Writes the manifests and digests that a build gives these bytes. */
 async function seal(change = {}) {
-  const resources = path.join(app, RESOURCES);
-  const read = (name) => fs.readFile(path.join(resources, name));
-  const identity = createBuildIdentity({
+  ({ vendor, candidate, checkout } = await sealPackage({
+    source,
+    feed,
+    treeSha256,
     version: VERSION,
     buildVersion: BUILD,
-    updateChannel: "github-stable",
-    builtAt: "2026-12-26T10:00:00.000Z",
-    sourceCommit: "a".repeat(40),
-    sourceTreeDigest: "b".repeat(64),
-    sourceDirty: false,
-    ...change.identity,
-  });
-  const declared = async (name) => {
-    const bytes = await read(name);
-    return { path: name, size: bytes.length, sha256: sha256(bytes) };
-  };
-  const core = {
-    schema: "farol-core-artifact/1",
-    build: {
-      buildId: identity.buildId,
-      sourceSHA: identity.sourceCommit,
-      sourceTreeDigest: identity.sourceTreeDigest,
-      platform: { goos: "darwin", goarch: "arm64" },
-    },
-    binary: await declared("farol-backend"),
-  };
-  const at = (name) => `${RESOURCES}/${name}`;
-  await put(at("core-artifact.json"), json(core), 0o600);
-  await put(at("build-identity.json"), json(identity));
-  await put(at("shell.html"), "<html>");
-  const row = async (name) => {
-    const { size, sha256: digest } = await declared(name);
-    return `{ path: "${name}", size: ${size}, sha256: "${digest}" }`;
-  };
-  const tunnel = await declared("tunnel-client");
-  await put(
-    at("main.cjs"),
-    change.host ??
-      `var core = { binary: ${await row("farol-backend")} };
-var files = [${await row("core-artifact.json")}, ${await row("farol-backend")}, ${await row("shell.html")}, ${await row("tunnel-client")}];
-var TUNNEL = {
-  entry: "tunnel-client",
-  size: ${tunnel.size},
-  sha256: "${tunnel.sha256}"
-};
-var REVIEWED = ["${tunnel.sha256}"];
-`,
-  );
-  const entries = [
-    "build-identity.json",
-    "core-artifact.json",
-    "farol-backend",
-    "main.cjs",
-    "shell.html",
-    "tunnel-client",
-  ];
-  const launcher = await fs.readFile(path.join(app, LAUNCHER));
-  const manifest = packagedManifest(
-    {
-      schema: 4,
-      core,
-      launcher: {
-        path: LAUNCHER,
-        nativeToolchain,
-        size: launcher.length,
-        sha256: sha256(launcher),
-      },
-      buildId: identity.buildId,
-      inputLedgerSha256: "c".repeat(64),
-      entries,
-      entrySha256: Object.fromEntries(
-        await Promise.all(
-          entries.map(async (name) => [name, sha256(await read(name))]),
-        ),
-      ),
-    },
-    true,
-    change.noUpdates
-      ? undefined
-      : {
-          ...feed,
-          framework: {
-            ...sparkleSource,
-            treeSha256,
-            files: await frameworkInventory(path.join(app, frameworkPath)),
-          },
-        },
-  );
-  if (change.otherCompiler)
-    manifest.launcher.nativeToolchain = {
-      ...nativeToolchain,
-      ldSha256: "1".repeat(64),
-    };
-  await put(at("build-manifest.json"), json(manifest));
-  vendor ??= {
-    runtimeTree: await treeDigest(path.join(app, RUNTIME)),
-    "tunnel-client": tunnel.sha256,
-  };
-  const artifactSha256 = await treeDigest(app);
-  candidate = { artifactSha256, buildId: identity.buildId };
-  checkout = {
-    commit: identity.sourceCommit,
-    treeDigest: identity.sourceTreeDigest,
-    dirty: false,
-  };
-  await fs.writeFile(
-    path.join(source, "artifact.json"),
-    json({
-      schema: 7,
-      sourceCommit: identity.sourceCommit,
-      sourceTreeDigest: identity.sourceTreeDigest,
-      electronSourceSha256: vendor.runtimeTree,
-      runtime: runtimeClosure(ELECTRON_RUNTIME, RUNTIME),
-      buildId: identity.buildId,
-      version: identity.version,
-      buildVersion: identity.buildVersion,
-      artifactPath: app,
-      artifactSha256,
-      sourceDirty: false,
-      signing: { kind: "unsigned", runtimeBytes: "unmodified-vendor-bundle" },
-      notarized: false,
-      ...change.artifact,
-    }),
-  );
+    vendor,
+    change,
+  }));
 }
 afterEach(() => {
   vendor = undefined;

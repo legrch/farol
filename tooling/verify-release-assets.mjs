@@ -5,11 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { verifyReleaseFeed } from "./appcast.mjs";
+import { feedText, verifyReleaseFeed } from "./appcast.mjs";
 import {
   archiveName,
   feedName,
   pinnedUpdates,
+  readRegular,
   regular,
   releaseAssets,
   releaseRepository,
@@ -17,13 +18,26 @@ import {
 } from "./release-assets.mjs";
 import { assertAboveLastUnsigned, SIGNING_TEAM_ID } from "./signing-policy.mjs";
 
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+// A signed release is judged on one reading of each of its files.
 export async function verifyReleaseAssets(
   directory,
-  { version, head, team = SIGNING_TEAM_ID, updates = pinnedUpdates() },
+  {
+    version,
+    head,
+    team = SIGNING_TEAM_ID,
+    updates = pinnedUpdates(),
+    manifestSha256,
+  },
 ) {
-  const manifestPath = path.join(directory, "farol-release.json");
-  regular(manifestPath, 16384);
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const manifestBytes = readRegular(
+    path.join(directory, "farol-release.json"),
+    16384,
+  );
+  if (manifestSha256 !== undefined && sha256(manifestBytes) !== manifestSha256)
+    throw Error("RELEASE_CANDIDATE_MANIFEST_DIGEST_MISMATCH");
+  const manifest = JSON.parse(manifestBytes.toString("utf8"));
   if (!manifest || typeof manifest !== "object")
     throw Error("RELEASE_ASSET_IDENTITY_INVALID");
   const archive = archiveName(version);
@@ -55,22 +69,31 @@ export async function verifyReleaseAssets(
   const assets = releaseAssets(version, signed);
   if (JSON.stringify(entries) !== JSON.stringify([...assets.keys()].sort()))
     throw Error("RELEASE_ASSET_SET_INVALID");
-  if (signed) regular(path.join(directory, feedName), assets.get(feedName));
-  regular(path.join(directory, "SHA256SUMS"), 1024);
-  const sums = fs.readFileSync(path.join(directory, "SHA256SUMS"), "utf8");
+  const feed = signed
+    ? readRegular(path.join(directory, feedName), assets.get(feedName))
+    : undefined;
+  const sums = readRegular(path.join(directory, "SHA256SUMS"), 1024).toString(
+    "utf8",
+  );
   if (sums !== `${manifest.archiveSha256}  ${archive}\n`)
     throw Error("RELEASE_CHECKSUMS_INVALID");
   const archivePath = path.join(directory, archive);
-  const info = regular(archivePath, 2147483648);
-  if (info.size !== manifest.archiveSize)
+  const bytes = signed ? readRegular(archivePath, 2147483648) : undefined;
+  const size = bytes?.length ?? regular(archivePath, 2147483648).size;
+  if (size !== manifest.archiveSize)
     throw Error("RELEASE_ARCHIVE_SIZE_INVALID");
+  // An unsigned archive is only hashed, so it is not held in memory.
   const hash = createHash("sha256");
-  for await (const chunk of fs.createReadStream(archivePath))
+  for await (const chunk of bytes ? [bytes] : fs.createReadStream(archivePath))
     hash.update(chunk);
   if (hash.digest("hex") !== manifest.archiveSha256)
     throw Error("RELEASE_ARCHIVE_DIGEST_INVALID");
   // Last: it reads the package in the archive whose digest now holds.
-  if (signed) verifyReleaseFeed(directory, { team, updates });
+  if (signed)
+    verifyReleaseFeed(
+      { manifest, archive: bytes, feed: feedText(feed) },
+      { team, updates },
+    );
   return [...assets.keys()];
 }
 
