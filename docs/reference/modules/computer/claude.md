@@ -55,5 +55,7 @@ Quit and update cancel pending reads and wait for the settings follower and
 the session worker before they close the connection. If the worker finishes
 without proof, Farol reports an unconfirmed stop.
 
-Activity shows each Claude command’s filtered text and working folder. The
-owner can stop a command there even after turning access off.
+Activity shows Claude’s calls and the filtered text and working folder of each
+command. The owner can stop a command there even after turning access off. The
+socket takes the records of Claude’s own calls. It does not tell Claude the
+names of the owner’s folders.

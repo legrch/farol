@@ -172,7 +172,8 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 // publishedMethods is what a connector's socket may serve, name for name, each
 // with the names it requires beside it.
 func publishedMethods() socket.Published {
-	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
+	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	full := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
 	return socket.Published{
 		"computer.workspace.search":        nil,
@@ -187,8 +188,8 @@ func publishedMethods() socket.Published {
 		"computer.connector.verification":  nil,
 		"computer.process.start":           process,
 		"computer.process.read":            process,
-		"computer.process.list":            process,
-		"computer.process.input":           process,
+		"computer.process.list":            full,
+		"computer.process.input":           full,
 		"computer.process.cancel":          process,
 		"operation.log.append":             nil,
 		"operation.log.labels":             nil,

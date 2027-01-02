@@ -15,8 +15,11 @@ func TestPublishedNamesTheSocketMethodsAndTheWholeProcessSlice(t *testing.T) {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
 	for name, required := range published {
 		want := []string(nil)
-		if slices.Contains(process, name) {
+		switch {
+		case slices.Contains(process[3:], name):
 			want = process
+		case slices.Contains(process, name):
+			want = process[:3]
 		}
 		if !wire.KnownMethod(name) || !slices.Equal(required, want) {
 			t.Error("unknown method or another requirement", name, required)

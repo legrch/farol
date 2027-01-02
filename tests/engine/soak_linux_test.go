@@ -144,11 +144,17 @@ type model struct {
 func speaks(t *testing.T, fx *fixture) *model {
 	t.Helper()
 	contracts := fx.contracts(t)
+	return greets(t, fx, "--launch-contract", contracts[len(contracts)-1])
+}
+
+// greets starts the MCP process with these arguments and greets it.
+func greets(t *testing.T, fx *fixture, arguments ...string) *model {
+	t.Helper()
 	m := &model{
 		lines:  make(chan []byte, 16),
 		exited: make(chan struct{}),
 	}
-	m.command = exec.Command(binary, "computer-mcp", "--launch-contract", contracts[len(contracts)-1])
+	m.command = exec.Command(binary, append([]string{"computer-mcp"}, arguments...)...)
 	m.command.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + fx.home, "FAROL_SOAK_PROBE=" + probes}
 	m.command.Stderr = os.Stderr
 	var err error
